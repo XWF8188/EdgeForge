@@ -27,6 +27,22 @@ CF 多地区优选 + 中转 / 自建反代。生成器：https://edge.weibreeze.
 
 想买 DMIT 先测机房：`cf-best.py --dmit`。
 
+## iOS App（EdgeForge）
+
+原生 iOS App「EdgeForge 0.1.0」，最低 iOS 26，源码在 `ios/`。
+把两个模块都搬进手机，不用再开电脑/a-Shell：
+
+- **CF 多地区优选**：填隧道域名一键测（逻辑与参数同 `cf-best.py` 手机版），
+  结果按地区分组、一行一个 IP:端口，点行复制，报告自动存历史可分享。
+- **DMIT 机房测速**：iOS 没有 ping，用 TCP 连接测时近似（界面与报告都注明，
+  不是 ping 延迟/丢包）。
+- **中转 / 自建反代一键部署**：填入口机 SSH（密码或私钥，凭据只存手机
+  Keychain），App 内直接部署、查看状态、卸载；也可以只复制命令自己跑。
+
+测速前同样要关代理/VPN。下载：[EdgeForge v0.1.0 Release](https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.0)
+（未签名 IPA，需自行签名安装）；
+构建走 GitHub Actions 手动触发（workflow_dispatch），不在 push 时自动构建。
+
 ## 快速开始
 
 关代理，本地电脑运行（默认全地区、六端口、电信，只填域名）：

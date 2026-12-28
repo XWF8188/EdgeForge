@@ -1,0 +1,267 @@
+import Foundation
+
+/// CF 优选扫描引擎：移植 cf-best.py run_cf_scan 的流程与手机版参数
+/// （抽样约 240 个组合、trace 上限 60、并发 24、测速每组合 2MB、测速并发 4）。
+/// 全部在后台任务跑，只把阶段/计数/结果回主线程；可取消。
+@MainActor
+final class ScanEngine: ObservableObject {
+    struct Config {
+        var domain: String
+        var isp: String
+        var ports: [Int]
+        var regionKeys: [String]
+        var keep: Int
+        var speedTestEnabled: Bool
+    }
+
+    @Published private(set) var isRunning = false
+    @Published private(set) var phaseText = ""
+    @Published private(set) var progressDone = 0
+    @Published private(set) var progressTotal = 0
+    @Published private(set) var results: [CFData.ResultRow] = []
+    @Published private(set) var notes: [String] = []
+    @Published private(set) var report = ""
+    @Published private(set) var errorMessage: String?
+    @Published private(set) var finishedConfig: Config?
+
+    private var task: Task<Void, Never>?
+
+    // 手机版默认参数（脚本 PHONE_DEFAULTS）
+    private static let sampleTotal = 240
+    private static let traceLimit = 60
+    private static let workers = 24
+    private static let speedBytes = 2_000_000
+    private static let speedWorkers = 4
+
+    func start(config: Config) {
+        guard !isRunning else { return }
+        isRunning = true
+        results = []
+        notes = []
+        report = ""
+        errorMessage = nil
+        finishedConfig = nil
+        progressDone = 0
+        progressTotal = 0
+        phaseText = "准备中…"
+        task = Task { [weak self] in
+            await self?.run(config: config)
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+    }
+
+    private func run(config: Config) async {
+        defer {
+            isRunning = false
+            task = nil
+        }
+        var collectedNotes: [String] = []
+
+        // 1) IP 段：官网更新，失败用内置兜底（脚本 fetch_cf_ranges）
+        phaseText = "更新 Cloudflare IP 段…"
+        let (ranges, rangeSource) = await Self.fetchRanges()
+        if Task.isCancelled { phaseText = "已取消"; return }
+
+        // 手机版多端口抽样下调（脚本 parse_args 口径）：组合总数约 240 不变，防发热
+        var sample = Self.sampleTotal
+        if config.ports.count > 1 {
+            let adjusted = max(40, (Self.sampleTotal + config.ports.count - 1) / config.ports.count)
+            collectedNotes.append("手机模式选了 \(config.ports.count) 个端口，抽样已自动从约 "
+                                  + "\(Self.sampleTotal) 个 IP 下调到约 \(adjusted) 个"
+                                  + "（组合总数不变，防发热）。")
+            sample = adjusted
+        }
+        let ips = CFData.sampleIPs(ranges: ranges, total: sample) { bound in
+            UInt32.random(in: 0..<bound)
+        }
+        let combos: [(ip: String, port: Int)] = ips.flatMap { ip in
+            config.ports.map { (ip: ip, port: $0) }
+        }
+        phaseText = "IP 段 \(ranges.count) 段（\(rangeSource)），抽样 \(ips.count) 个 IP × "
+            + "\(config.ports.count) 个端口 = \(combos.count) 个组合，测 TCP 延迟…"
+        progressDone = 0
+        progressTotal = combos.count
+
+        // 2) 并发 TCP 延迟
+        let latencies = await Self.parallelMap(combos, workers: Self.workers) { combo in
+            await ProbeService.tcpLatency(ip: combo.ip, port: combo.port)
+        } onProgress: { [weak self] done in
+            Task { @MainActor in self?.progressDone = done }
+        }
+        if Task.isCancelled { phaseText = "已取消"; return }
+        var latencyByCombo: [String: Double] = [:]
+        for (combo, latency) in zip(combos, latencies) {
+            if let latency {
+                latencyByCombo["\(combo.ip):\(combo.port)"] = latency
+            }
+        }
+        guard !latencyByCombo.isEmpty else {
+            collectedNotes.append("延迟初筛全部失败，未能测速。")
+            notes = collectedNotes
+            errorMessage = "全部连接失败：请确认已关代理、网络能直连外网的 "
+                + config.ports.map(String.init).joined(separator: "/") + " 端口。"
+            phaseText = "测速失败"
+            return
+        }
+
+        // 3) 延迟最低的一批查落点 colo
+        let candidates = latencyByCombo
+            .sorted { $0.value < $1.value }
+            .prefix(Self.traceLimit)
+            .map { entry -> (ip: String, port: Int, latency: Double) in
+                let parts = entry.key.split(separator: ":")
+                return (ip: String(parts[0]), port: Int(parts[1]) ?? 443,
+                        latency: entry.value)
+            }
+        phaseText = "延迟初筛通过 \(latencyByCombo.count)/\(combos.count)，"
+            + "对最低的 \(candidates.count) 个组合查落点机房（SNI/Host=\(config.domain)）…"
+        progressDone = 0
+        progressTotal = candidates.count
+
+        var coloByCombo = await Self.traceAll(candidates: candidates, host: config.domain,
+                                              workers: Self.workers) { [weak self] done in
+            Task { @MainActor in self?.progressDone = done }
+        }
+        if Task.isCancelled { phaseText = "已取消"; return }
+
+        if coloByCombo.isEmpty {
+            // Tunnel 主机名 trace 可能不通，降级 CF 官网域名（脚本正常路径）
+            collectedNotes.append(CFData.traceFallbackNote(domain: config.domain))
+            phaseText = "隧道域名 trace 无落点，降级用 \(CFData.traceFallbackHost) 探测…"
+            progressDone = 0
+            coloByCombo = await Self.traceAll(candidates: candidates,
+                                              host: CFData.traceFallbackHost,
+                                              workers: Self.workers) { [weak self] done in
+                Task { @MainActor in self?.progressDone = done }
+            }
+            if Task.isCancelled { phaseText = "已取消"; return }
+        }
+        guard !coloByCombo.isEmpty else {
+            collectedNotes.append("落点探测全部失败，无法按地区分组。")
+            notes = collectedNotes
+            errorMessage = "落点探测全部失败：请确认已关代理、域名填写正确后重试。"
+            phaseText = "测速失败"
+            return
+        }
+
+        var rows: [CFData.ResultRow] = candidates.compactMap { candidate in
+            guard let colo = coloByCombo["\(candidate.ip):\(candidate.port)"] else {
+                return nil
+            }
+            return CFData.ResultRow(ip: candidate.ip, port: candidate.port, colo: colo,
+                                    latencyMs: candidate.latency, speedMbps: nil)
+        }
+
+        // 4) 下载测速（每地区 keep*2 个候选，脚本 select_speed_targets）
+        if config.speedTestEnabled {
+            let targets = CFData.selectSpeedTargets(results: rows,
+                                                    regionKeys: config.regionKeys,
+                                                    keep: config.keep)
+            phaseText = "落点确认 \(rows.count)/\(candidates.count)，"
+                + "对 \(targets.count) 个候选做下载测速（每组合约 2 MB）…"
+            progressDone = 0
+            progressTotal = targets.count
+            let speeds = await Self.parallelMap(targets, workers: Self.speedWorkers) { row in
+                await ProbeService.downloadSpeedMbps(ip: row.ip, port: row.port,
+                                                     bytes: Self.speedBytes)
+            } onProgress: { [weak self] done in
+                Task { @MainActor in self?.progressDone = done }
+            }
+            if Task.isCancelled { phaseText = "已取消"; return }
+            var speedByCombo: [String: Double] = [:]
+            for (row, speed) in zip(targets, speeds) {
+                if let speed { speedByCombo[row.id] = speed }
+            }
+            for index in rows.indices {
+                if let speed = speedByCombo[rows[index].id] {
+                    rows[index].speedMbps = speed
+                }
+            }
+            if speedByCombo.isEmpty {
+                collectedNotes.append("下载测速全部失败，排名仅按延迟。")
+            }
+        } else {
+            collectedNotes.append("已跳过下载测速，排名仅按延迟。")
+        }
+
+        results = rows
+        notes = collectedNotes
+        finishedConfig = config
+        report = CFData.buildReport(results: rows, regionKeys: config.regionKeys,
+                                    keep: config.keep, isp: config.isp,
+                                    domain: config.domain, notes: collectedNotes,
+                                    ports: config.ports, now: Date())
+        phaseText = "完成：确认落点 \(rows.count) 个组合"
+        progressDone = progressTotal
+    }
+
+    // MARK: - 内部
+
+    private static func fetchRanges() async -> (ranges: [String], source: String) {
+        guard let url = URL(string: CFData.rangesURL) else {
+            return (CFData.builtinRanges, "内置列表")
+        }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.setValue("cf-best/\(CFData.version)", forHTTPHeaderField: "User-Agent")
+        if let (data, _) = try? await URLSession.shared.data(for: request),
+           let text = String(data: data, encoding: .utf8),
+           let ranges = CFData.parseRangesText(text) {
+            return (ranges, "官网实时更新")
+        }
+        return (CFData.builtinRanges, "内置列表（官网更新失败）")
+    }
+
+    private static func traceAll(
+        candidates: [(ip: String, port: Int, latency: Double)],
+        host: String, workers: Int,
+        onProgress: @escaping @Sendable (Int) -> Void
+    ) async -> [String: String] {
+        let colos = await parallelMap(candidates, workers: workers) { candidate in
+            await ProbeService.traceColo(ip: candidate.ip, host: host, port: candidate.port)
+        } onProgress: onProgress
+        var map: [String: String] = [:]
+        for (candidate, colo) in zip(candidates, colos) {
+            if let colo {
+                map["\(candidate.ip):\(candidate.port)"] = colo
+            }
+        }
+        return map
+    }
+
+    /// 限并发 map：最多 workers 个同时跑，结果顺序与输入一致；
+    /// 取消后不再派新活，已在跑的等其超时收尾。
+    static func parallelMap<Input: Sendable, Output: Sendable>(
+        _ inputs: [Input], workers: Int,
+        work: @escaping @Sendable (Input) async -> Output,
+        onProgress: @escaping @Sendable (Int) -> Void
+    ) async -> [Output?] {
+        guard !inputs.isEmpty else { return [] }
+        var outputs: [Output?] = Array(repeating: nil, count: inputs.count)
+        var nextIndex = 0
+        var doneCount = 0
+        await withTaskGroup(of: (Int, Output).self) { group in
+            func enqueueNext() {
+                guard nextIndex < inputs.count, !Task.isCancelled else { return }
+                let index = nextIndex
+                nextIndex += 1
+                let input = inputs[index]
+                group.addTask {
+                    (index, await work(input))
+                }
+            }
+            for _ in 0..<min(workers, inputs.count) {
+                enqueueNext()
+            }
+            while let (index, output) = await group.next() {
+                outputs[index] = output
+                doneCount += 1
+                onProgress(doneCount)
+                enqueueNext()
+            }
+        }
+        return outputs
+    }
+}

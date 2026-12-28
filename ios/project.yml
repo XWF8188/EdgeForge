@@ -1,0 +1,83 @@
+# XcodeGen 工程定义（App 名 EdgeForge，xiao 2026-12-29 定名；仓库名仍 edgeIP-forge）。
+# 改名时集中改这里：name / targets 名 / PRODUCT_NAME /
+# PRODUCT_BUNDLE_IDENTIFIER / INFOPLIST_KEY_CFBundleDisplayName，
+# 以及 ios/EdgeForge/App/AppConfig.swift 里的 displayName，并同步目录名与
+# .github/workflows/build-ipa.yml 里的工程名。仓库名 edgeIP-forge 不在此列。
+name: EdgeForge
+options:
+  bundleIdPrefix: com.weibreeze
+  developmentLanguage: zh-Hans
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+
+# 依赖与 ArgoSSH 同款同版本：Citadel 做 SSH 客户端，swift-nio-ssh 用
+# Citadel 内部同一 fork 避免 SPM 包身份冲突，BigInt 供 RSA 私钥解析。
+packages:
+  Citadel:
+    url: https://github.com/orlandos-nl/Citadel
+    from: 0.12.1
+  swift-nio:
+    url: https://github.com/apple/swift-nio
+    from: 2.81.0
+  swift-nio-ssh:
+    url: https://github.com/Wellz26/swift-nio-ssh
+    from: 0.3.4
+  BigInt:
+    url: https://github.com/attaswift/BigInt
+    from: 5.3.0
+
+targets:
+  EdgeForge:
+    type: application
+    platform: iOS
+    sources:
+      - path: EdgeForge
+    dependencies:
+      - package: Citadel
+      - package: swift-nio
+        product: NIOCore
+      - package: swift-nio-ssh
+        product: NIOSSH
+      - package: BigInt
+        product: BigInt
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.weibreeze.edgeforge
+        PRODUCT_NAME: EdgeForge
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "EdgeForge $(MARKETING_VERSION)"
+        INFOPLIST_KEY_CFBundleDevelopmentRegion: zh-Hans
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+
+  EdgeForgeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: EdgeForgeTests
+    dependencies:
+      - target: EdgeForge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.weibreeze.edgeforge.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  EdgeForge:
+    build:
+      targets:
+        EdgeForge: all
+        EdgeForgeTests: [test]
+    test:
+      targets:
+        - EdgeForgeTests
