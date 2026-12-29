@@ -9,7 +9,9 @@ import UIKit
 /// 对象与后果，取消不执行。首次连接先无凭据探指纹，用户确认
 /// 信任后才记录并发送凭据（不再静默 TOFU）。
 /// 执行输出走深色等宽终端区逐行流式追加（ANSI 剥离、上限
-/// 500 行），跑完把终端日志存入历史「中转部署」类。
+/// 500 行），终端实时显示保留；部署/查看状态/卸载三类操作
+/// 只有成功（退出码 0）才把日志存入历史「中转部署」类，
+/// 不成功不生成。
 struct RelayView: View {
     @EnvironmentObject private var serverStore: ServerStore
     @EnvironmentObject private var historyStore: HistoryStore
@@ -422,10 +424,10 @@ struct RelayView: View {
                 terminal.appendLine("✗ 服务器指纹不一致，已阻断，未发送凭据。\n"
                                     + "已记录：\(stored)\n本次出示：\(presented)",
                                     kind: .failure)
-                saveTerminalLog(server: server, title: title)
+                message = "未成功，未生成历史日志（终端输出保留在上方）"
             case .failure(let failure):
                 terminal.appendLine("✗ \(failure.message)", kind: .failure)
-                saveTerminalLog(server: server, title: title)
+                message = "未成功，未生成历史日志（终端输出保留在上方）"
             }
         }
     }
@@ -441,6 +443,7 @@ struct RelayView: View {
         }
         terminal.appendCommand(command)
         runTask = Task { @MainActor in
+            var succeeded = false
             for await event in SSHService.run(server: server, command: command) {
                 switch event {
                 case .log(let text):
@@ -448,6 +451,7 @@ struct RelayView: View {
                 case .notice(let text):
                     terminal.appendLine(text, kind: .notice)
                 case .finished:
+                    succeeded = true
                     terminal.appendLine("✓ 完成：命令执行成功（退出码 0）。",
                                         kind: .success)
                     if title.hasPrefix("一键部署") {
@@ -465,11 +469,15 @@ struct RelayView: View {
             }
             isRunning = false
             runTask = nil
-            saveTerminalLog(server: server, title: title)
+            if succeeded {
+                saveTerminalLog(server: server, title: title)
+            } else {
+                message = "未成功，未生成历史日志（终端输出保留在上方）"
+            }
         }
     }
 
-    /// 终端日志存入历史「中转部署」类（部署/查看状态/卸载都归此类）。
+    /// 终端日志存入历史「中转部署」类（部署/查看状态/卸载仅成功时调用）。
     private func saveTerminalLog(server: ServerProfile, title: String) {
         guard !terminal.isEmpty else { return }
         let formatter = DateFormatter()

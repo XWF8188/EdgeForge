@@ -393,35 +393,23 @@ struct DatacenterView: View {
                 providerSection(
                     title: "BandwagonHost 搬瓦工",
                     subtitle: "无公开 LG · 第三方测试 IP · 只测 TCP 延迟",
-                    note: "搬瓦工无公开 Looking Glass（官方 LG 在 KiwiVM "
-                        + "登录后），测试 IP 为第三方目录一致记载、无官方"
-                        + "归属依据、线路口径非官方承诺，核实日期 "
-                        + "2026-12-29；结果是该第三方 IP 的 TCP 近似延迟，"
-                        + "不代表官方机房延迟。无公开下载测速"
-                        + "文件，只测 TCP 延迟（443→80→22，每机房 6 次，"
-                        + "前 3 轮全不通提前结束）。TCP 近似非 ping，"
-                        + "测不通不等于机房不通。",
+                    note: "无公开 Looking Glass，测试 IP 为第三方目录"
+                        + "记载，只测 TCP 近似延迟，结果不代表官方机房延迟。",
                     engine: bandwagonEngine, isExpanded: $bandwagonExpanded,
                     savedToHistory: bandwagonSavedToHistory,
                     start: .bandwagon)
                 providerSection(
                     title: "Vultr",
                     subtitle: "普通 BGP 线路 · TCP 延迟 + LG 下载",
-                    note: "测试 IP 为 Vultr 官方 Looking Glass 主机名"
-                        + "（*-ping.vultr.com）DNS 解析结果，100MB 下载"
-                        + "文件同源，核实日期 2026-12-29；下载取前 "
-                        + "2MB。普通 BGP、非大陆优化。TCP 近似非 ping；"
-                        + "测的是 LG 服务器，近似机房网络，不是 VPS 实例。",
+                    note: "普通 BGP 线路，TCP 近似延迟 + 下载测速"
+                        + "（非 ping）；测试 IP 为官方 Looking Glass 公开信息。",
                     engine: vultrEngine, isExpanded: $vultrExpanded,
                     savedToHistory: vultrSavedToHistory, start: .vultr)
                 providerSection(
                     title: "Hetzner",
                     subtitle: "普通 BGP 线路 · TCP 延迟 + 官方下载",
-                    note: "测试 IP 为 Hetzner 官方测速主机名"
-                        + "（*-speed.hetzner.com）DNS 解析结果，100MB.bin "
-                        + "同源，核实日期 2026-12-29；下载取前 2MB。"
-                        + "普通 BGP、非大陆优化。TCP 近似非 ping；"
-                        + "测的是测速服务器，近似机房网络，不是 VPS 实例。",
+                    note: "普通 BGP 线路，TCP 近似延迟 + 官方下载测速"
+                        + "（非 ping）；测的是官方测速主机，近似机房网络。",
                     engine: hetznerEngine, isExpanded: $hetznerExpanded,
                     savedToHistory: hetznerSavedToHistory, start: .hetzner)
             }
@@ -497,13 +485,8 @@ struct DatacenterView: View {
                     .font(.headline)
                     .disabled(anyRunning)
                 }
-                Text("DMIT 只测 TCP 延迟（未提供下载测速文件）：iOS 没有 ping，"
-                     + "用 TCP 连接测时近似，端口链 443→80→22（22 是常见开放"
-                     + "端口，仅连接测时、不登录），每机房 6 次，前 3 轮全端口"
-                     + "不通提前结束。延迟和失败率都是近似值，不是 ping 的"
-                     + "延迟/丢包；测不通不等于机房不通（目标可能只回 ping）。"
-                     + "测试 IP 来源 lg.dmit.sh 官方公开列表，核实日期 "
-                     + "2026-12-24；测的是 LG 目标，近似机房网络。")
+                Text("回程优化线路，只测 TCP 近似延迟（非 ping）；"
+                     + "测试 IP 为官方 Looking Glass 公开信息。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -571,19 +554,9 @@ struct DatacenterView: View {
                     .font(.headline)
                     .disabled(anyRunning)
                 }
-                Text("iOS 没有 ping，这里用 TCP 连接测时近似（443 不通试 80，"
-                     + "每机房 6 次）：延迟和失败率都是近似值，不是 ping 的"
-                     + "延迟/丢包。随后从各机房 Looking Glass 下载 10MB.test "
-                     + "前 2MB 测下载速度（超时 15 秒）。测的是 Looking Glass "
-                     + "服务器，近似机房网络，不是 VPS 实例的实际延迟/带宽。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Text("RackNerd 为普通 BGP 线路、非大陆优化，国内延迟 "
-                     + "160-190ms 量级仅供参考。测试 IP 为 RackNerd 官方 "
-                     + "Looking Glass 主机名（lg-*.racknerd.com）DNS 解析"
-                     + "结果，核实日期 2026-12-29；洛杉矶 DC-02 的 LG 页"
-                     + "核实日不可达、IP 为第三方一致记载，其结果不代表"
-                     + "官方机房延迟，下载可能失败。")
+                Text("普通 BGP 线路，TCP 近似延迟 + 下载测速（非 ping），"
+                     + "国内延迟约 160-190ms；测的是 Looking Glass 服务器，"
+                     + "近似机房网络。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
@@ -723,8 +696,8 @@ struct DatacenterView: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Color.primary)
                     Text(subtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)

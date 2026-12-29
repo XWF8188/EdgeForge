@@ -3,7 +3,7 @@ import UIKit
 
 /// 历史日志：按三分类分组（优选 IP / 机房测速 / 中转部署），
 /// 每类可折叠/展开，默认展开（常开），展开状态 AppStorage
-/// 持久化，下次进来保持。顶部放外观设置与版本行
+/// 持久化，下次进来保持。顶部放外观设置，版本号在最底部置中
 /// （桌面名不带版本号，版本在这里可见）。
 /// 删除日志先弹确认框写清文件名，取消不删。
 struct HistoryView: View {
@@ -39,9 +39,6 @@ struct HistoryView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    Text("\(AppConfig.displayName) \(AppConfig.version) · iOS App")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 if historyStore.files.isEmpty {
                     Text("还没有日志。去「CF 优选」或「机房测速」测一次，"
@@ -52,6 +49,13 @@ struct HistoryView: View {
                 BackupSectionView()
                 ForEach(LogCategory.allCases, id: \.self) { category in
                     categorySection(category)
+                }
+                Section {
+                    Text("\(AppConfig.displayName) \(AppConfig.version)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .listRowBackground(Color.clear)
                 }
             }
             .navigationTitle("历史日志")

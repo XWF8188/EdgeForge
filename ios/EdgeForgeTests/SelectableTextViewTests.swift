@@ -29,8 +29,8 @@ final class SelectableTextViewTests: XCTestCase {
     }
 
     func testVersionIs017() {
-        XCTAssertEqual(AppConfig.version, "0.1.7")
-        XCTAssertEqual(CFScanData.version, "0.1.7")
+        XCTAssertEqual(AppConfig.version, "0.1.8")
+        XCTAssertEqual(CFScanData.version, "0.1.8")
     }
 
     private func findTextView(in view: UIView) -> UITextView? {
