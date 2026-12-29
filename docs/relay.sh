@@ -11,13 +11,14 @@
 # 参数全部经环境变量传入（见 usage）。需要 root。
 # NAT 小鸡注意：监听端口必须用商家映射给你的端口，443 多半用不了。
 #
-# realm 来源：GitHub 官方仓库 zhboner/realm 的 release 资产，默认固定 v2.6.2；
-# REALM_VERSION=latest 改走最新版。未做哈希校验（无可信渠道取得官方校验和），
-# 只校验下载非空、二进制非空可执行；下载走 HTTPS 且只认 github.com 官方仓库。
+# realm 来源：GitHub 官方仓库 zhboner/realm 的 release 资产，默认固定 v2.6.2，
+# 双架构 sha256 写死校验（2026-12-29 实际下载官方资产计算，TOFU）。
+# REALM_VERSION=latest 改走最新版，无法固定校验和，脚本会明示风险警告。
+# 服务仍以 root 运行、无沙箱（留待真机验证后下轮），勿当已加固。
 
 set -eu
 
-EF_VERSION=0.1.0
+EF_VERSION=0.2.0
 ACTION=${ACTION:-install}
 # 新参数 EF_* 优先，旧参数名兼容
 EF_MODE=${EF_MODE:-relay}
@@ -25,6 +26,7 @@ EF_LISTEN=${EF_LISTEN:-${LISTEN_PORT:-}}
 EF_TARGET=${EF_TARGET:-${TARGET_HOST:-}}
 EF_TARGET_PORT=${EF_TARGET_PORT:-${TARGET_PORT:-}}
 EF_PROTOCOL=${EF_PROTOCOL:-${MODE:-both}}
+EF_LISTEN_ADDR=${EF_LISTEN_ADDR:-0.0.0.0}
 REALM_VERSION=${REALM_VERSION:-v2.6.2}
 
 BIN=/usr/local/bin/edgeIP-forge-relay
@@ -60,7 +62,12 @@ edgeIP-forge relay $EF_VERSION
                  反代填模块一测出的 CF 优选 IP（或域名）
   EF_TARGET_PORT 目标端口：中转填节点端口；反代默认 443
   EF_PROTOCOL    tcp / udp / both，默认 both；反代固定 tcp
-  REALM_VERSION  realm 版本 tag，默认 v2.6.2；填 latest 用最新版
+  EF_LISTEN_ADDR 监听地址，默认 0.0.0.0（仅 IPv4）；填 [::] 尝试双栈
+                 （未经真机验证，NAT/防火墙需另行放行 IPv6）
+  REALM_VERSION  realm 版本 tag，默认 v2.6.2（sha256 校验）；
+                 填 latest 用最新版（无校验和，有供应链风险）
+  目标填域名时由 realm 内置解析器解析并缓存，IP 变化按缓存 TTL 跟随，
+  具体间隔未经真机验证；要确定性请填 IP。
   旧参数名 LISTEN_PORT / TARGET_HOST / TARGET_PORT / MODE 仍兼容。
 EOF
 }
@@ -74,6 +81,54 @@ require_root() {
 valid_port() {
     case $1 in ''|*[!0-9]*) return 1 ;; esac
     [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+# 白名单：IP / 域名 / 方括号 IPv6，其余一律拒绝（防注入 conf_env/TOML）
+valid_target() {
+    case $1 in
+        \[*\])
+            inner=${1#\[}; inner=${inner%\]}
+            case $inner in ''|*[!0-9A-Fa-f:.]*) return 1 ;; esac
+            case $inner in *:*) return 0 ;; *) return 1 ;; esac
+            ;;
+        ''|-*|.*|*..*|*[!A-Za-z0-9._:-]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+valid_listen_addr() {
+    case $1 in
+        0.0.0.0|'[::]') return 0 ;;
+        \[*\]) valid_target "$1" ;;
+        *[!0-9.]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+valid_realm_version() {
+    case $1 in
+        latest) return 0 ;;
+        v[0-9]*.[0-9]*.[0-9]*)
+            rest=${1#v}
+            case $rest in *[!0-9.]*) return 1 ;; esac
+            return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# 读 conf_env 只用 sed 解析，绝不 source（防注入执行）
+env_get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 "$1" | awk '{print $NF}'
+    else
+        echo ""
+    fi
 }
 
 detect_init() {
@@ -136,14 +191,10 @@ show_one() {  # $1=模式名 $2=标题
         echo "$2：未安装"
         return 0
     fi
-    EF_LISTEN= EF_TARGET= EF_TARGET_PORT= EF_PROTOCOL=
-    # env 文件由本脚本生成，内容为简单 KEY=value
-    # shellcheck disable=SC1090
-    . "$conf_env"
     echo "$2："
-    echo "  监听端口：${EF_LISTEN:-?}"
-    echo "  转发目标：${EF_TARGET:-?}:${EF_TARGET_PORT:-?}"
-    echo "  转发协议：${EF_PROTOCOL:-?}"
+    echo "  监听端口：$(env_get "$conf_env" EF_LISTEN)"
+    echo "  转发目标：$(env_get "$conf_env" EF_TARGET):$(env_get "$conf_env" EF_TARGET_PORT)"
+    echo "  转发协议：$(env_get "$conf_env" EF_PROTOCOL)"
     echo "  服务状态：$(service_status "$1")"
     echo "  配置文件：$conf_toml"
 }
@@ -183,6 +234,7 @@ do_uninstall() {
     remove_service relay
     remove_service reverse
     rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
+    rm -f /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse
     rm -f "$BIN" "$SHORTCODE" "$OLD_BIN" "$OLD_SHORTCODE"
     echo "已卸载 edgeIP-forge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
 }
@@ -195,7 +247,7 @@ write_shortcode() {
 #   edgeIP-forge            查看中转 / 反代部署信息
 #   edgeIP-forge uninstall  卸载全部（只删本项目文件/服务）
 set -eu
-EF_VERSION=0.1.0
+EF_VERSION=0.2.0
 BIN=/usr/local/bin/edgeIP-forge-relay
 SHORTCODE=/usr/local/bin/edgeIP-forge
 CONF_DIR=/etc/edgeIP-forge
@@ -204,6 +256,7 @@ OLD_BIN=/usr/local/bin/edge-forge-relay
 OLD_SHORTCODE=/usr/local/bin/edge-forge
 OLD_CONF_DIR=/etc/edge-forge
 
+env_get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
 status_of_svc() {
     if [ -f "/etc/systemd/system/$1.service" ] && command -v systemctl >/dev/null 2>&1; then
         systemctl is-active "$1" 2>/dev/null || echo "未运行（systemd）"
@@ -227,13 +280,10 @@ show_one() {
         conf_dir=$OLD_CONF_DIR
     fi
     if [ ! -f "$env_file" ]; then echo "$2：未安装"; return 0; fi
-    EF_LISTEN= EF_TARGET= EF_TARGET_PORT= EF_PROTOCOL=
-    # shellcheck disable=SC1090
-    . "$env_file"
     echo "$2："
-    echo "  监听端口：${EF_LISTEN:-?}"
-    echo "  转发目标：${EF_TARGET:-?}:${EF_TARGET_PORT:-?}"
-    echo "  转发协议：${EF_PROTOCOL:-?}"
+    echo "  监听端口：$(env_get "$env_file" EF_LISTEN)"
+    echo "  转发目标：$(env_get "$env_file" EF_TARGET):$(env_get "$env_file" EF_TARGET_PORT)"
+    echo "  转发协议：$(env_get "$env_file" EF_PROTOCOL)"
     echo "  服务状态：$(status_of "$1")"
     echo "  配置文件：$conf_dir/$1.toml"
 }
@@ -273,6 +323,7 @@ case ${1:-info} in
         remove_service relay
         remove_service reverse
         rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
+        rm -f /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse
         rm -f "$BIN" "$OLD_BIN" "$OLD_SHORTCODE"
         echo "已卸载 edgeIP-forge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
         exec rm -f "$SHORTCODE"
@@ -304,10 +355,12 @@ do_install() {
     fi
     valid_port "$EF_LISTEN" || die "EF_LISTEN 不合法：$EF_LISTEN（应为 1-65535 的数字）"
     valid_port "$EF_TARGET_PORT" || die "EF_TARGET_PORT 不合法：$EF_TARGET_PORT（应为 1-65535 的数字）"
-    case $EF_TARGET in
-        *[[:space:]]*|*\"*|*\'*|*/*|*\;*|*\&*|*\|*|*\$*|*\`*)
-            die "EF_TARGET 不合法：$EF_TARGET（只填 IP 或域名，不要带协议、路径或空格）" ;;
-    esac
+    valid_target "$EF_TARGET" \
+        || die "EF_TARGET 不合法：$EF_TARGET（只填 IP、域名或 [IPv6]，不要带协议、路径或空格）"
+    valid_listen_addr "$EF_LISTEN_ADDR" \
+        || die "EF_LISTEN_ADDR 不合法：$EF_LISTEN_ADDR（填 0.0.0.0、[::] 或本机 IP）"
+    valid_realm_version "$REALM_VERSION" \
+        || die "REALM_VERSION 不合法：$REALM_VERSION（只能是 latest 或 vX.Y.Z）"
     case $EF_PROTOCOL in
         tcp)  no_tcp=false; use_udp=false ;;
         udp)  no_tcp=true;  use_udp=true ;;
@@ -353,23 +406,49 @@ do_install() {
     trap "rm -rf '$tmpdir'" EXIT INT TERM
     echo "正在下载 realm（$REALM_VERSION，$asset）..."
     if command -v curl >/dev/null 2>&1; then
-        curl -fL --retry 3 -o "$tmpdir/$asset" "$url" \
+        curl -fL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 3 -o "$tmpdir/$asset" "$url" \
             || die "下载失败：$url（检查网络，或换 REALM_VERSION=latest 再试）"
     elif command -v wget >/dev/null 2>&1; then
-        wget -O "$tmpdir/$asset" "$url" \
+        wget --timeout=30 --tries=2 -O "$tmpdir/$asset" "$url" \
             || die "下载失败：$url（检查网络，或换 REALM_VERSION=latest 再试）"
     else
         die "找不到 curl 或 wget，请先安装其一（Debian/Ubuntu: apt install curl；Alpine: apk add curl）。"
     fi
     [ -s "$tmpdir/$asset" ] || die "下载到的文件为空：$url"
-    command -v tar >/dev/null 2>&1 || die "找不到 tar，请先安装 tar。"
-    tar -xzf "$tmpdir/$asset" -C "$tmpdir" \
-        || die "解压失败：$asset（文件可能损坏或不是预期的压缩包）"
-    if [ -f "$tmpdir/realm" ]; then
-        realm_bin=$tmpdir/realm
-    else
-        realm_bin=$(find "$tmpdir" -type f -name realm | head -n 1)
+    # 校验和：v2.6.2 双架构写死（2026-12-29 下载官方资产计算，TOFU）
+    expected_sha=""
+    if [ "$REALM_VERSION" = "v2.6.2" ]; then
+        case $asset in
+            realm-x86_64-*)  expected_sha=bfbeb9fdc46ef66803963d5b22538fe64664517fb57a81a46deaafb66f6bca6c ;;
+            realm-aarch64-*) expected_sha=318e1cddfd4b7e32f7abd7649ac80f45b7522e5fad2e8443c030f6ad52ce7519 ;;
+        esac
     fi
+    if [ -n "$expected_sha" ]; then
+        actual_sha=$(sha256_of "$tmpdir/$asset")
+        [ -n "$actual_sha" ] || die "找不到 sha256 工具（sha256sum/shasum/openssl），无法校验，拒绝安装。"
+        [ "$actual_sha" = "$expected_sha" ] \
+            || die "realm 校验和不匹配（期望 $expected_sha，实际 $actual_sha），文件可能被掉包，拒绝安装。"
+        echo "校验和通过（sha256）。"
+    else
+        echo "警告：REALM_VERSION=$REALM_VERSION 无固定校验和，未做完整性校验，有供应链风险。" >&2
+    fi
+    command -v tar >/dev/null 2>&1 || die "找不到 tar，请先安装 tar。"
+    # 解压前清单校验：拒绝绝对路径与 ../ 条目，只取 realm 本体
+    tar_list=$(tar -tzf "$tmpdir/$asset") || die "压缩包清单读取失败：$asset"
+    realm_member=""
+    old_ifs=$IFS; IFS='
+'
+    for entry in $tar_list; do
+        case $entry in
+            /*|../*|*/../*|*/..) IFS=$old_ifs; die "压缩包含危险路径条目：$entry，拒绝解压。" ;;
+            realm|./realm) realm_member=$entry ;;
+        esac
+    done
+    IFS=$old_ifs
+    [ -n "$realm_member" ] || die "压缩包里没找到 realm 二进制。"
+    tar -xzf "$tmpdir/$asset" -C "$tmpdir" "$realm_member" \
+        || die "解压失败：$asset（文件可能损坏或不是预期的压缩包）"
+    realm_bin=$tmpdir/realm
     [ -n "$realm_bin" ] && [ -s "$realm_bin" ] \
         || die "压缩包里没找到 realm 二进制，或文件为空。"
     chmod 0755 "$realm_bin"
@@ -377,6 +456,13 @@ do_install() {
 
     set_paths "$EF_MODE"
     mkdir -p "$CONF_DIR"
+    # 失败回滚备份：旧 BIN/conf/unit 先存好，验证失败自动恢复
+    backup_dir="$CONF_DIR/.backup-$EF_MODE"
+    rm -rf "$backup_dir"; mkdir -p "$backup_dir"
+    had_old=0
+    for f in "$BIN" "$conf_toml" "$conf_env" "$unit_file" "$init_file"; do
+        if [ -f "$f" ]; then cp -p "$f" "$backup_dir/" && had_old=1; fi
+    done
     cat > "$conf_toml" <<EOF
 # edgeIP-forge $EF_MODE 配置（由 relay.sh 生成，勿手改；改参数请重跑安装）
 [log]
@@ -387,7 +473,7 @@ no_tcp = $no_tcp
 use_udp = $use_udp
 
 [[endpoints]]
-listen = "0.0.0.0:$EF_LISTEN"
+listen = "$EF_LISTEN_ADDR:$EF_LISTEN"
 remote = "$remote_host:$EF_TARGET_PORT"
 EOF
     cat > "$conf_env" <<EOF
@@ -396,6 +482,7 @@ EF_LISTEN=$EF_LISTEN
 EF_TARGET=$EF_TARGET
 EF_TARGET_PORT=$EF_TARGET_PORT
 EF_PROTOCOL=$EF_PROTOCOL
+EF_LISTEN_ADDR=$EF_LISTEN_ADDR
 EOF
     chmod 0644 "$conf_toml" "$conf_env"
 
@@ -446,6 +533,66 @@ EOF
         rc-update add "$svc_name" default >/dev/null
         rc-service "$svc_name" restart \
             || die "服务启动失败，请看日志：$log_file"
+    fi
+
+    # 验监听：服务 active 且端口真在监听，失败回滚旧版
+    verify_ok=0
+    tries=0
+    while [ $tries -lt 5 ]; do
+        tries=$((tries+1))
+        if [ "$init_system" = "systemd" ]; then
+            systemctl is-active "$svc_name" >/dev/null 2>&1 || { sleep 1; continue; }
+        else
+            rc-service "$svc_name" status >/dev/null 2>&1 || { sleep 1; continue; }
+        fi
+        if command -v ss >/dev/null 2>&1; then
+            if ss -lntu 2>/dev/null | grep -q ":$EF_LISTEN[[:space:]]"; then verify_ok=1; break; fi
+        elif command -v netstat >/dev/null 2>&1; then
+            if netstat -lntu 2>/dev/null | grep -q ":$EF_LISTEN[[:space:]]"; then verify_ok=1; break; fi
+        else
+            echo "警告：无 ss/netstat，无法验证监听端口，仅确认服务 active。" >&2
+            verify_ok=1; break
+        fi
+        sleep 1
+    done
+    if [ $verify_ok -ne 1 ]; then
+        echo "错误：服务未在端口 $EF_LISTEN 监听，尝试回滚。" >&2
+        if [ "$init_system" = "systemd" ]; then
+            echo "日志：journalctl -u $svc_name -n 50" >&2
+        else
+            echo "日志：$log_file" >&2
+        fi
+        if [ $had_old -eq 1 ]; then
+            for f in "$BIN" "$conf_toml" "$conf_env" "$unit_file" "$init_file"; do
+                base=$(basename "$f")
+                if [ -f "$backup_dir/$base" ]; then cp -p "$backup_dir/$base" "$f"; fi
+            done
+            if [ "$init_system" = "systemd" ]; then
+                systemctl daemon-reload >/dev/null 2>&1 || true
+                systemctl restart "$svc_name" >/dev/null 2>&1 || true
+            else
+                rc-service "$svc_name" restart >/dev/null 2>&1 || true
+            fi
+            echo "已回滚到旧版配置并重启。" >&2
+        else
+            remove_one_service "$svc_name" "$unit_file" "$init_file"
+            echo "无旧版可回滚，已停掉失败的服务。" >&2
+        fi
+        die "安装未通过监听验证，已处理回滚，请看上面日志指引排查。"
+    fi
+    rm -rf "$backup_dir"
+    # OpenRC 日志轮转（logrotate 存在时生效，Alpine 需 apk add logrotate）
+    if [ "$init_system" != "systemd" ] && [ -d /etc/logrotate.d ]; then
+        cat > "/etc/logrotate.d/$svc_name" <<EOF
+$log_file {
+    weekly
+    rotate 4
+    size 5M
+    missingok
+    notifempty
+    copytruncate
+}
+EOF
     fi
 
     write_shortcode

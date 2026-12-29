@@ -4,7 +4,7 @@ import Foundation
 /// 全部移植自 scripts/cf-best.py（权威逻辑），口径保持一致；
 /// 本文件不做任何网络 IO，可直接单测。
 enum CFScanData {
-    static let version = "0.1.3"
+    static let version = "0.1.4"
 
     /// Cloudflare 官方 IPv4 段（内置兜底；启动时尝试从官网更新，照抄脚本）
     static let builtinRanges = [
@@ -206,7 +206,7 @@ enum CFScanData {
         return targets
     }
 
-    /// trace 候选分层抽样（v0.1.3）：只取延迟最低的一批时，落点往往全挤在
+    /// trace 候选分层抽样（v0.1.4）：只取延迟最低的一批时，落点往往全挤在
     /// 同一地区（真机实测多数地区无落点），稀有地区 IP 延迟稍高就被截掉。
     /// 改为按延迟排序后分低/中/高三层（各占候选的三分之一），按约 3:2:1
     /// 取样（limit=120 时即 60/40/20），层内等距抽取铺开延迟范围；

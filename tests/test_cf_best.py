@@ -584,7 +584,7 @@ class TestDMIT(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_is_0_1_2(self):
-        self.assertEqual(cf.__version__, "0.1.3")
+        self.assertEqual(cf.__version__, "0.1.4")
 
     def test_version_flag(self):
         import contextlib

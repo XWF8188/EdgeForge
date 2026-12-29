@@ -7,7 +7,7 @@ DMIT + RackNerd，中转部署为独立区；日间 / 夜间 / 跟随系统三�
 
 ## 一、iOS App（EdgeForge）
 
-原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.3，最低 iOS 26，
+原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.4，最低 iOS 26，
 源码在 `ios/`。把测速和部署都搬进手机，不用再开电脑 / a-Shell：
 
 - **CF 多地区优选**：填隧道域名一键测（逻辑与参数同 `cf-best.py` 手机版，
@@ -24,7 +24,7 @@ DMIT + RackNerd，中转部署为独立区；日间 / 夜间 / 跟随系统三�
   Keychain），App 内直接部署、查看状态、卸载；也可以只复制命令自己跑。
 - **三模式外观**：日间 / 夜间 / 跟随系统，与站点一致。
 
-测速前同样要关代理 / VPN。下载：[EdgeForge v0.1.3 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.3)
+测速前同样要关代理 / VPN。下载：[EdgeForge v0.1.4 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.4)
 （未签名 IPA，需自行签名安装）；
 构建走 GitHub Actions 手动触发（workflow_dispatch），不在 push 时自动构建。
 
@@ -37,7 +37,7 @@ DMIT + RackNerd，中转部署为独立区；日间 / 夜间 / 跟随系统三�
 用法：节点地址换成优选 IP、端口换成测出的端口，SNI / Host 保持隧道域名。
 
 注意：优选 IP 必须是 CF 官方 IP，DMIT / RackNerd 的 IP 不能当优选 IP。
-测速脚本 `cf-best.py` 当前版本 0.1.3（`--version` 查看，报告头也带版本号）。
+测速脚本 `cf-best.py` 当前版本 0.1.4（`--version` 查看，报告头也带版本号）。
 
 手机也能测：生成器有网页一键（近似、分不了地区）和 a-Shell mini 脚本版（完整）。
 
@@ -96,6 +96,11 @@ EF_MODE=relay EF_LISTEN=20000 EF_TARGET=203.0.113.10 EF_TARGET_PORT=443 EF_PROTO
 
 `EF_LISTEN` 监听端口，`EF_TARGET` / `EF_TARGET_PORT` 目标地址和端口，
 `EF_PROTOCOL` 中转用 tcp / udp / both。防火墙放行监听端口。
+可选 `EF_LISTEN_ADDR` 监听地址，默认 `0.0.0.0`（仅 IPv4）；填 `[::]` 尝试
+双栈，未经真机验证，App 表单不提供此项、仅命令可用。relay.sh 0.2.0 起：
+realm v2.6.2 双架构 sha256 校验、参数白名单、下载超时、启动验监听、
+失败自动回滚；服务仍以 root 运行、无沙箱。目标填域名由 realm 内置解析器
+解析并缓存，IP 变化按缓存 TTL 跟随（间隔未真机验证），要确定性填 IP。
 
 详细步骤见 [docs/tutorial.md](docs/tutorial.md)。
 
