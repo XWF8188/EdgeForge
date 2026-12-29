@@ -758,27 +758,27 @@
         <div id="fields-reverse">
           <div class="row">
             <div class="field"><label for="reverse-listen">监听端口</label>
-              <input id="reverse-listen" placeholder="入口机如 20000" type="number" value="443" min="1" max="65535">
+              <input id="reverse-listen" placeholder="中转机如 20000" type="number" value="443" min="1" max="65535">
               <p class="hint">默认 443；NAT 机填映射端口，防火墙放行。</p></div>
             <div class="field"><label for="reverse-target-port">目标端口</label>
-              <input id="reverse-target-port" placeholder="出站机如 443" type="number" value="443" min="1" max="65535">
+              <input id="reverse-target-port" placeholder="落地机如 443" type="number" value="443" min="1" max="65535">
               <p class="hint">默认 443，不用改。</p></div>
           </div>
           <div class="field"><label for="reverse-target">目标 CF IP 或域名 <span class="req">必填</span></label>
-            <input id="reverse-target" placeholder="出站机 IP 或域名">
+            <input id="reverse-target" placeholder="优选测出的 IP">
             <p class="hint">填 CF 区测出的优选 IP。</p></div>
         </div>
         <div id="fields-relay" hidden>
           <div class="row">
             <div class="field"><label for="relay-listen">监听端口</label>
-              <input id="relay-listen" placeholder="入口机如 20000" type="number" value="8443" min="1" max="65535">
+              <input id="relay-listen" placeholder="中转机如 20000" type="number" value="8443" min="1" max="65535">
               <p class="hint">选没被占用的；NAT 机填映射端口，防火墙放行。</p></div>
             <div class="field"><label for="relay-target-port">目标端口</label>
-              <input id="relay-target-port" placeholder="出站机如 443" type="number" value="443" min="1" max="65535">
+              <input id="relay-target-port" placeholder="落地机如 443" type="number" value="443" min="1" max="65535">
               </div>
           </div>
           <div class="field"><label for="relay-target">目标地址</label>
-            <input id="relay-target" placeholder="出站机 IP 或域名">
+            <input id="relay-target" placeholder="落地机 IP 或域名">
             <p class="hint">现有节点服务器 IP 或域名。</p></div>
           <div class="field"><label for="relay-mode">转发协议</label>
             <select id="relay-mode">

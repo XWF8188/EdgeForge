@@ -86,7 +86,7 @@ struct RelayView: View {
                     HStack {
                         Text("监听端口")
                         Spacer()
-                        TextField("入口机如 20000", text: $listenPort)
+                        TextField("中转机如 20000", text: $listenPort)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 140)
@@ -94,7 +94,7 @@ struct RelayView: View {
                     HStack {
                         Text(mode == .reverse ? "目标 CF 优选 IP" : "目标节点地址")
                         Spacer()
-                        TextField("出站机 IP 或域名",
+                        TextField(mode == .reverse ? "优选测出的 IP" : "落地机 IP 或域名",
                                   text: $target)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
@@ -105,7 +105,7 @@ struct RelayView: View {
                     HStack {
                         Text("目标端口")
                         Spacer()
-                        TextField("出站机如 443", text: $targetPort)
+                        TextField("落地机如 443", text: $targetPort)
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 140)
