@@ -14,7 +14,11 @@ final class SelectableTextViewTests: XCTestCase {
                 plainText: "第一行\n第二行",
                 font: .monospacedScaled(.footnote),
                 isScrollEnabled: true))
-        host.view.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
         host.view.layoutIfNeeded()
 
         let textView = findTextView(in: host.view)
