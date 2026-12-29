@@ -80,7 +80,7 @@ enum ProbeService {
     static func downloadSpeedMbps(ip: String, port: Int, bytes: Int,
                                   timeout: TimeInterval = 10.0) async -> Double? {
         guard let response = await httpsGet(ip: ip, port: port,
-                                            sniHost: CFData.speedHost,
+                                            sniHost: CFScanData.speedHost,
                                             path: "/__down?bytes=\(bytes)",
                                             maxBodyBytes: bytes, timeout: timeout,
                                             collectBody: false),
@@ -170,7 +170,7 @@ enum ProbeService {
                 case .ready:
                     let request = "GET \(path) HTTP/1.1\r\n"
                         + "Host: \(sniHost)\r\n"
-                        + "User-Agent: cf-best/\(CFData.version)\r\n"
+                        + "User-Agent: cf-best/\(CFScanData.version)\r\n"
                         + "Accept: */*\r\n"
                         + "Connection: close\r\n\r\n"
                     connection.send(content: Data(request.utf8),

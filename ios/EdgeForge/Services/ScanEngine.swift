@@ -18,7 +18,7 @@ final class ScanEngine: ObservableObject {
     @Published private(set) var phaseText = ""
     @Published private(set) var progressDone = 0
     @Published private(set) var progressTotal = 0
-    @Published private(set) var results: [CFData.ResultRow] = []
+    @Published private(set) var results: [CFScanData.ResultRow] = []
     @Published private(set) var notes: [String] = []
     @Published private(set) var report = ""
     @Published private(set) var errorMessage: String?
@@ -74,7 +74,7 @@ final class ScanEngine: ObservableObject {
                                   + "（组合总数不变，防发热）。")
             sample = adjusted
         }
-        let ips = CFData.sampleIPs(ranges: ranges, total: sample) { bound in
+        let ips = CFScanData.sampleIPs(ranges: ranges, total: sample) { bound in
             UInt32.random(in: 0..<bound)
         }
         let combos: [(ip: String, port: Int)] = ips.flatMap { ip in
@@ -129,11 +129,11 @@ final class ScanEngine: ObservableObject {
 
         if coloByCombo.isEmpty {
             // Tunnel 主机名 trace 可能不通，降级 CF 官网域名（脚本正常路径）
-            collectedNotes.append(CFData.traceFallbackNote(domain: config.domain))
-            phaseText = "隧道域名 trace 无落点，降级用 \(CFData.traceFallbackHost) 探测…"
+            collectedNotes.append(CFScanData.traceFallbackNote(domain: config.domain))
+            phaseText = "隧道域名 trace 无落点，降级用 \(CFScanData.traceFallbackHost) 探测…"
             progressDone = 0
             coloByCombo = await Self.traceAll(candidates: candidates,
-                                              host: CFData.traceFallbackHost,
+                                              host: CFScanData.traceFallbackHost,
                                               workers: Self.workers) { [weak self] done in
                 Task { @MainActor in self?.progressDone = done }
             }
@@ -147,17 +147,17 @@ final class ScanEngine: ObservableObject {
             return
         }
 
-        var rows: [CFData.ResultRow] = candidates.compactMap { candidate in
+        var rows: [CFScanData.ResultRow] = candidates.compactMap { candidate in
             guard let colo = coloByCombo["\(candidate.ip):\(candidate.port)"] else {
                 return nil
             }
-            return CFData.ResultRow(ip: candidate.ip, port: candidate.port, colo: colo,
+            return CFScanData.ResultRow(ip: candidate.ip, port: candidate.port, colo: colo,
                                     latencyMs: candidate.latency, speedMbps: nil)
         }
 
         // 4) 下载测速（每地区 keep*2 个候选，脚本 select_speed_targets）
         if config.speedTestEnabled {
-            let targets = CFData.selectSpeedTargets(results: rows,
+            let targets = CFScanData.selectSpeedTargets(results: rows,
                                                     regionKeys: config.regionKeys,
                                                     keep: config.keep)
             phaseText = "落点确认 \(rows.count)/\(candidates.count)，"
@@ -190,7 +190,7 @@ final class ScanEngine: ObservableObject {
         results = rows
         notes = collectedNotes
         finishedConfig = config
-        report = CFData.buildReport(results: rows, regionKeys: config.regionKeys,
+        report = CFScanData.buildReport(results: rows, regionKeys: config.regionKeys,
                                     keep: config.keep, isp: config.isp,
                                     domain: config.domain, notes: collectedNotes,
                                     ports: config.ports, now: Date())
@@ -201,17 +201,17 @@ final class ScanEngine: ObservableObject {
     // MARK: - 内部
 
     private static func fetchRanges() async -> (ranges: [String], source: String) {
-        guard let url = URL(string: CFData.rangesURL) else {
-            return (CFData.builtinRanges, "内置列表")
+        guard let url = URL(string: CFScanData.rangesURL) else {
+            return (CFScanData.builtinRanges, "内置列表")
         }
         var request = URLRequest(url: url, timeoutInterval: 5)
-        request.setValue("cf-best/\(CFData.version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("cf-best/\(CFScanData.version)", forHTTPHeaderField: "User-Agent")
         if let (data, _) = try? await URLSession.shared.data(for: request),
            let text = String(data: data, encoding: .utf8),
-           let ranges = CFData.parseRangesText(text) {
+           let ranges = CFScanData.parseRangesText(text) {
             return (ranges, "官网实时更新")
         }
-        return (CFData.builtinRanges, "内置列表（官网更新失败）")
+        return (CFScanData.builtinRanges, "内置列表（官网更新失败）")
     }
 
     private static func traceAll(

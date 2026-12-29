@@ -2,59 +2,59 @@ import XCTest
 @testable import EdgeForge
 
 /// 纯逻辑单测：口径对照 scripts/cf-best.py 与 tests/test_cf_best.py。
-final class CFDataTests: XCTestCase {
+final class CFScanDataTests: XCTestCase {
 
     // MARK: - colo → 地区
 
     func testColoRegion() {
-        XCTAssertEqual(CFData.regionKey(forColo: "NRT"), "jp")
-        XCTAssertEqual(CFData.regionKey(forColo: "kix"), "jp")
-        XCTAssertEqual(CFData.regionKey(forColo: "ICN"), "kr")
-        XCTAssertEqual(CFData.regionKey(forColo: "HKG"), "hk")
-        XCTAssertEqual(CFData.regionKey(forColo: "TPE"), "tw")
-        XCTAssertEqual(CFData.regionKey(forColo: "SIN"), "sg")
-        XCTAssertEqual(CFData.regionKey(forColo: "AMS"), "nl")
-        XCTAssertEqual(CFData.regionKey(forColo: "FRA"), "de")
-        XCTAssertEqual(CFData.regionKey(forColo: "LAX"), "us")
-        XCTAssertEqual(CFData.regionKey(forColo: "BKK"), "other")
-        XCTAssertEqual(CFData.regionKey(forColo: ""), "other")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "NRT"), "jp")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "kix"), "jp")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "ICN"), "kr")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "HKG"), "hk")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "TPE"), "tw")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "SIN"), "sg")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "AMS"), "nl")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "FRA"), "de")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "LAX"), "us")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "BKK"), "other")
+        XCTAssertEqual(CFScanData.regionKey(forColo: ""), "other")
     }
 
     // MARK: - 端口
 
     func testNormalizePorts() {
-        XCTAssertEqual(CFData.normalizePorts([8443, 443, 443]), [443, 8443])
-        XCTAssertEqual(CFData.normalizePorts([80, 22]), [])
-        XCTAssertEqual(CFData.normalizePorts(CFData.httpsPorts), CFData.httpsPorts)
+        XCTAssertEqual(CFScanData.normalizePorts([8443, 443, 443]), [443, 8443])
+        XCTAssertEqual(CFScanData.normalizePorts([80, 22]), [])
+        XCTAssertEqual(CFScanData.normalizePorts(CFScanData.httpsPorts), CFScanData.httpsPorts)
     }
 
     // MARK: - IP 段解析
 
     func testParseRange() {
-        let range = CFData.parseRange("104.16.0.0/13")
-        XCTAssertEqual(range?.network, CFData.parseIPv4("104.16.0.0"))
+        let range = CFScanData.parseRange("104.16.0.0/13")
+        XCTAssertEqual(range?.network, CFScanData.parseIPv4("104.16.0.0"))
         XCTAssertEqual(range?.count, 524288)
-        XCTAssertEqual(CFData.parseRange("1.2.3.4/32")?.count, 1)
-        XCTAssertNil(CFData.parseRange("104.16.0.1/13"))   // 主机位非零
-        XCTAssertNil(CFData.parseRange("999.1.1.0/24"))
-        XCTAssertNil(CFData.parseRange("104.16.0.0/33"))
-        XCTAssertNil(CFData.parseRange("not-a-range"))
-        XCTAssertNil(CFData.parseRange("104.16.0.0"))
+        XCTAssertEqual(CFScanData.parseRange("1.2.3.4/32")?.count, 1)
+        XCTAssertNil(CFScanData.parseRange("104.16.0.1/13"))   // 主机位非零
+        XCTAssertNil(CFScanData.parseRange("999.1.1.0/24"))
+        XCTAssertNil(CFScanData.parseRange("104.16.0.0/33"))
+        XCTAssertNil(CFScanData.parseRange("not-a-range"))
+        XCTAssertNil(CFScanData.parseRange("104.16.0.0"))
     }
 
     func testParseRangesText() {
-        let good = CFData.builtinRanges.joined(separator: "\n") + "\n"
-        XCTAssertEqual(CFData.parseRangesText(good)?.count, CFData.builtinRanges.count)
+        let good = CFScanData.builtinRanges.joined(separator: "\n") + "\n"
+        XCTAssertEqual(CFScanData.parseRangesText(good)?.count, CFScanData.builtinRanges.count)
         // 任一行非法整表作废
-        XCTAssertNil(CFData.parseRangesText(good + "bogus\n"))
+        XCTAssertNil(CFScanData.parseRangesText(good + "bogus\n"))
         // 段数不足 5 作废
-        XCTAssertNil(CFData.parseRangesText("104.16.0.0/13\n172.64.0.0/13\n"))
+        XCTAssertNil(CFScanData.parseRangesText("104.16.0.0/13\n172.64.0.0/13\n"))
     }
 
     func testSampleIPs() {
         // 确定性随机源：每段从偏移 0 开始递增
         var counter: UInt32 = 0
-        let ips = CFData.sampleIPs(ranges: CFData.builtinRanges, total: 240) { bound in
+        let ips = CFScanData.sampleIPs(ranges: CFScanData.builtinRanges, total: 240) { bound in
             defer { counter += 1 }
             return counter % bound
         }
@@ -62,12 +62,12 @@ final class CFDataTests: XCTestCase {
         XCTAssertEqual(ips.count, 240)
         XCTAssertEqual(Set(ips).count, ips.count)
         for ip in ips {
-            XCTAssertNotNil(CFData.parseIPv4(ip), ip)
+            XCTAssertNotNil(CFScanData.parseIPv4(ip), ip)
         }
     }
 
     func testSampleIPsSmallRange() {
-        let ips = CFData.sampleIPs(ranges: ["192.0.2.0/30"], total: 100) { _ in 0 }
+        let ips = CFScanData.sampleIPs(ranges: ["192.0.2.0/30"], total: 100) { _ in 0 }
         // 段内只有 4 个地址且随机源恒为 0，去重后只剩 1 个，不死循环
         XCTAssertEqual(ips, ["192.0.2.0"])
     }
@@ -75,8 +75,8 @@ final class CFDataTests: XCTestCase {
     // MARK: - 排名
 
     private func row(_ ip: String, _ port: Int = 443, colo: String = "NRT",
-                     latency: Double, speed: Double? = nil) -> CFData.ResultRow {
-        CFData.ResultRow(ip: ip, port: port, colo: colo,
+                     latency: Double, speed: Double? = nil) -> CFScanData.ResultRow {
+        CFScanData.ResultRow(ip: ip, port: port, colo: colo,
                          latencyMs: latency, speedMbps: speed)
     }
 
@@ -87,19 +87,19 @@ final class CFDataTests: XCTestCase {
             row("1.1.1.3", latency: 50, speed: 20),
             row("1.1.1.4", latency: 50),
         ]
-        XCTAssertEqual(CFData.ranked(rows).map(\.ip),
+        XCTAssertEqual(CFScanData.ranked(rows).map(\.ip),
                        ["1.1.1.2", "1.1.1.3", "1.1.1.1", "1.1.1.4"])
-        XCTAssertEqual(CFData.ranked(rows, keep: 2).map(\.ip),
+        XCTAssertEqual(CFScanData.ranked(rows, keep: 2).map(\.ip),
                        ["1.1.1.2", "1.1.1.3"])
     }
 
     func testSelectSpeedTargets() {
-        var rows: [CFData.ResultRow] = []
+        var rows: [CFScanData.ResultRow] = []
         for index in 0..<10 {
             rows.append(row("1.1.1.\(index)", latency: Double(10 + index)))
         }
         rows.append(row("2.2.2.2", colo: "BKK", latency: 5))  // 其它落点也测
-        let targets = CFData.selectSpeedTargets(results: rows,
+        let targets = CFScanData.selectSpeedTargets(results: rows,
                                                 regionKeys: ["jp", "kr"], keep: 3)
         // jp 区 keep*2=6 + other 1 + kr 无落点补全场 6（去重后不新增 jp 已选）
         XCTAssertEqual(targets.filter { $0.regionKey == "jp" }.count, 6)
@@ -114,7 +114,7 @@ final class CFDataTests: XCTestCase {
             row("1.1.1.2", colo: "KIX", latency: 11),
             row("2.2.2.2", colo: "BKK", latency: 9),
         ]
-        let distribution = CFData.landingDistribution(results: rows)
+        let distribution = CFScanData.landingDistribution(results: rows)
         XCTAssertEqual(distribution.map(\.key), ["jp", "other"])
         XCTAssertEqual(distribution[0].total, 3)
         XCTAssertEqual(distribution[0].colos.first?.colo, "NRT")
@@ -129,7 +129,7 @@ final class CFDataTests: XCTestCase {
             row("104.16.1.3", colo: "NRT", latency: 55),
             row("172.64.1.2", colo: "BKK", latency: 30, speed: 10),
         ]
-        let report = CFData.buildReport(
+        let report = CFScanData.buildReport(
             results: rows, regionKeys: ["jp", "kr"], keep: 3, isp: "电信",
             domain: "tunnel.example.com", notes: ["测试注意"],
             ports: [443, 8443],
@@ -147,12 +147,12 @@ final class CFDataTests: XCTestCase {
 
     func testBuildDmitReport() {
         let results = [
-            CFData.DmitResult(target: CFData.dmitTargets[0],
+            CFScanData.DmitResult(target: CFScanData.dmitTargets[0],
                               avgMs: 38, failurePercent: 0),
-            CFData.DmitResult(target: CFData.dmitTargets[1],
+            CFScanData.DmitResult(target: CFScanData.dmitTargets[1],
                               avgMs: nil, failurePercent: 100),
         ]
-        let report = CFData.buildDmitReport(results: results, isp: "电信",
+        let report = CFScanData.buildDmitReport(results: results, isp: "电信",
                                             now: Date(timeIntervalSince1970: 0))
         XCTAssertTrue(report.contains("TCP 连接测时近似"))
         XCTAssertTrue(report.contains("非 ping"))

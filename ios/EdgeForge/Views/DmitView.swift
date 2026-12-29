@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 final class DmitEngine: ObservableObject {
     @Published private(set) var isRunning = false
-    @Published private(set) var results: [CFData.DmitResult] = []
+    @Published private(set) var results: [CFScanData.DmitResult] = []
     @Published private(set) var report = ""
     @Published private(set) var currentLabel = ""
 
@@ -32,19 +32,19 @@ final class DmitEngine: ObservableObject {
             currentLabel = ""
             task = nil
         }
-        var collected: [CFData.DmitResult] = []
-        for target in CFData.dmitTargets {
+        var collected: [CFScanData.DmitResult] = []
+        for target in CFScanData.dmitTargets {
             if Task.isCancelled { return }
             currentLabel = "测 \(target.label) \(target.ip) …"
             let result = await Self.probe(target: target, tries: 6)
             collected.append(result)
             results = collected
         }
-        report = CFData.buildDmitReport(results: collected, isp: isp, now: Date())
+        report = CFScanData.buildDmitReport(results: collected, isp: isp, now: Date())
     }
 
     /// TCP 探测：每轮先试 443，不通试 80（脚本 tcp_probe）。
-    private static func probe(target: CFData.DmitTarget, tries: Int) async -> CFData.DmitResult {
+    private static func probe(target: CFScanData.DmitTarget, tries: Int) async -> CFScanData.DmitResult {
         var times: [Double] = []
         for _ in 0..<tries {
             if Task.isCancelled { break }
@@ -57,11 +57,11 @@ final class DmitEngine: ObservableObject {
             }
         }
         guard !times.isEmpty else {
-            return CFData.DmitResult(target: target, avgMs: nil, failurePercent: 100)
+            return CFScanData.DmitResult(target: target, avgMs: nil, failurePercent: 100)
         }
         let average = times.reduce(0, +) / Double(times.count)
         let failure = Double(tries - times.count) * 100.0 / Double(tries)
-        return CFData.DmitResult(target: target, avgMs: average, failurePercent: failure)
+        return CFScanData.DmitResult(target: target, avgMs: average, failurePercent: failure)
     }
 }
 
@@ -164,7 +164,7 @@ struct DmitView: View {
     }
 
     /// 排序：失败率低优先，其次延迟低（脚本 run_dmit 排序口径）；测不通垫底。
-    private var sortedResults: [CFData.DmitResult] {
+    private var sortedResults: [CFScanData.DmitResult] {
         engine.results.sorted { lhs, rhs in
             switch (lhs.avgMs, rhs.avgMs) {
             case (.some, .none): return true

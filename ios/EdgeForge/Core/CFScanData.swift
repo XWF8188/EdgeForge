@@ -3,7 +3,7 @@ import Foundation
 /// CF 优选的纯逻辑：数据表、IP 段解析/抽样、colo→地区、排名、报告生成。
 /// 全部移植自 scripts/cf-best.py（权威逻辑），口径保持一致；
 /// 本文件不做任何网络 IO，可直接单测。
-enum CFData {
+enum CFScanData {
     static let version = "0.1.0"
 
     /// Cloudflare 官方 IPv4 段（内置兜底；启动时尝试从官网更新，照抄脚本）
@@ -167,7 +167,7 @@ enum CFData {
 
         var id: String { "\(ip):\(port)" }
         var address: String { "\(ip):\(port)" }
-        var regionKey: String { CFData.regionKey(forColo: colo) }
+        var regionKey: String { CFScanData.regionKey(forColo: colo) }
     }
 
     /// 排名：延迟升序，相同比下载速度高者靠前（脚本 sort_key）。

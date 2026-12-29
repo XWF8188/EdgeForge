@@ -8,8 +8,8 @@ struct ScanView: View {
 
     @AppStorage("scan.domain") private var domain = ""
     @AppStorage("scan.isp") private var isp = "电信"
-    @State private var selectedPorts: Set<Int> = Set(CFData.httpsPorts)
-    @State private var selectedRegions: Set<String> = Set(CFData.regions.map(\.key))
+    @State private var selectedPorts: Set<Int> = Set(CFScanData.httpsPorts)
+    @State private var selectedRegions: Set<String> = Set(CFScanData.regions.map(\.key))
     @State private var keep = 3
     @State private var speedTestEnabled = true
 
@@ -36,13 +36,13 @@ struct ScanView: View {
                 }
 
                 Section("端口（CF 官方 HTTPS 端口）") {
-                    ForEach(CFData.httpsPorts, id: \.self) { port in
+                    ForEach(CFScanData.httpsPorts, id: \.self) { port in
                         Toggle(String(port), isOn: binding(for: port, in: $selectedPorts))
                     }
                 }
 
                 Section("地区") {
-                    ForEach(CFData.regions) { region in
+                    ForEach(CFScanData.regions) { region in
                         Toggle(region.name, isOn: binding(for: region.key, in: $selectedRegions))
                     }
                 }
@@ -151,8 +151,8 @@ struct ScanView: View {
             Text("结果（点行复制 IP:端口）")
         }
 
-        ForEach(CFData.regions.filter { config.regionKeys.contains($0.key) }) { region in
-            let rows = CFData.ranked(engine.results.filter { $0.regionKey == region.key },
+        ForEach(CFScanData.regions.filter { config.regionKeys.contains($0.key) }) { region in
+            let rows = CFScanData.ranked(engine.results.filter { $0.regionKey == region.key },
                                      keep: config.keep)
             Section(region.name) {
                 if rows.isEmpty {
@@ -168,7 +168,7 @@ struct ScanView: View {
             }
         }
 
-        let otherRows = CFData.ranked(engine.results.filter { $0.regionKey == "other" },
+        let otherRows = CFScanData.ranked(engine.results.filter { $0.regionKey == "other" },
                                       keep: config.keep)
         if !otherRows.isEmpty {
             Section("其它落点") {
@@ -179,7 +179,7 @@ struct ScanView: View {
         }
     }
 
-    private func resultRow(_ row: CFData.ResultRow) -> some View {
+    private func resultRow(_ row: CFScanData.ResultRow) -> some View {
         Button {
             UIPasteboard.general.string = row.address
             copiedText = "已复制 \(row.address)"
@@ -189,7 +189,7 @@ struct ScanView: View {
                     Text(row.address)
                         .font(.body.monospaced())
                         .foregroundStyle(.primary)
-                    Text("\(row.colo) · \(CFData.regionName(forKey: row.regionKey))")
+                    Text("\(row.colo) · \(CFScanData.regionName(forKey: row.regionKey))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -206,13 +206,13 @@ struct ScanView: View {
         }
     }
 
-    private func displayedRows(config: ScanEngine.Config) -> [CFData.ResultRow] {
-        var rows: [CFData.ResultRow] = []
-        for region in CFData.regions where config.regionKeys.contains(region.key) {
-            rows += CFData.ranked(engine.results.filter { $0.regionKey == region.key },
+    private func displayedRows(config: ScanEngine.Config) -> [CFScanData.ResultRow] {
+        var rows: [CFScanData.ResultRow] = []
+        for region in CFScanData.regions where config.regionKeys.contains(region.key) {
+            rows += CFScanData.ranked(engine.results.filter { $0.regionKey == region.key },
                                   keep: config.keep)
         }
-        rows += CFData.ranked(engine.results.filter { $0.regionKey == "other" },
+        rows += CFScanData.ranked(engine.results.filter { $0.regionKey == "other" },
                               keep: config.keep)
         return rows
     }
@@ -271,8 +271,8 @@ struct ScanView: View {
         engine.start(config: ScanEngine.Config(
             domain: domain.trimmingCharacters(in: .whitespaces).lowercased(),
             isp: isp,
-            ports: CFData.normalizePorts(Array(selectedPorts)),
-            regionKeys: CFData.regions.map(\.key).filter { selectedRegions.contains($0) },
+            ports: CFScanData.normalizePorts(Array(selectedPorts)),
+            regionKeys: CFScanData.regions.map(\.key).filter { selectedRegions.contains($0) },
             keep: keep,
             speedTestEnabled: speedTestEnabled
         ))
