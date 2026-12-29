@@ -6,8 +6,8 @@ on:
 
 jobs:
   build:
-    # arm64 macOS runner 容量不足排队 15 分钟被取消（2026-12-29 三轮），改 Intel runner 并选其自带的 Xcode 26
-    runs-on: macos-15-intel
+    # Breeze 定（2026-12-29）：排 macOS arm64（macos-26），排不到继续排，不退 Intel
+    runs-on: macos-26
     defaults:
       run:
         working-directory: ios
