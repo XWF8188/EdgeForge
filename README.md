@@ -40,8 +40,7 @@ iOS App「EdgeForge」+ CF 多地区优选 + 五家机房测速 + 中转 / 自�
 - **三模式外观**：日间 / 夜间 / 跟随系统，与站点一致。
 
 测速前同样要关代理 / VPN。下载：[EdgeForge v0.1.6 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.6)
-（未签名 IPA，需自行签名安装）；
-构建走 GitHub Actions 手动触发（workflow_dispatch），不在 push 时自动构建。
+（未签名 IPA，需自行签名安装）。
 
 ## 二、CF 多地区优选
 
