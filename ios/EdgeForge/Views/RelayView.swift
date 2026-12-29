@@ -66,7 +66,7 @@ struct RelayView: View {
                     } else {
                         Picker("服务器", selection: $selectedServerID) {
                             ForEach(serverStore.servers) { server in
-                                Text("\(server.displayName)（\(server.host):\(server.port)）")
+                                Text("\(server.displayName)（\(server.host):\(String(server.port))）")
                                     .tag(Optional(server.id))
                             }
                         }
@@ -334,7 +334,7 @@ struct RelayView: View {
         let targetAddress = target.trimmingCharacters(in: .whitespaces)
         let targetPortText = targetPort.trimmingCharacters(in: .whitespaces)
         var lines = [
-            "将在服务器「\(server.displayName)」（\(server.host):\(server.port)）"
+            "将在服务器「\(server.displayName)」（\(server.host):\(String(server.port))）"
                 + "上以 root 执行部署：",
             "模式：\(mode.displayName)",
             "监听端口：\(listen)",
@@ -349,7 +349,7 @@ struct RelayView: View {
 
     private var uninstallConfirmMessage: String {
         guard let server = selectedServer else { return "" }
-        return "将卸载服务器「\(server.displayName)」（\(server.host):\(server.port)）"
+        return "将卸载服务器「\(server.displayName)」（\(server.host):\(String(server.port))）"
             + "上的中转+反代全部部署，只删本项目的文件和服务，其它文件不动；"
             + "相关监听端口将停止转发。此操作不可恢复，需要时重新一键部署即可。"
             + "取消则不执行。"
@@ -397,7 +397,7 @@ struct RelayView: View {
         }
         isProbingTrust = true
         terminal = TerminalBuffer()
-        terminal.appendLine("【\(title)】\(server.displayName)（\(server.host):\(server.port)）",
+        terminal.appendLine("【\(title)】\(server.displayName)（\(server.host):\(String(server.port))）",
                             kind: .notice)
         terminal.appendLine("首次连接：先获取服务器指纹（不发送凭据）…", kind: .notice)
         runTask = Task { @MainActor in
@@ -432,7 +432,7 @@ struct RelayView: View {
         isRunning = true
         if resetTerminal {
             terminal = TerminalBuffer()
-            terminal.appendLine("【\(title)】\(server.displayName)（\(server.host):\(server.port)）",
+            terminal.appendLine("【\(title)】\(server.displayName)（\(server.host):\(String(server.port))）",
                                 kind: .notice)
         }
         terminal.appendCommand(command)
@@ -475,7 +475,7 @@ struct RelayView: View {
         # 中转部署日志
 
         - 操作：\(title)
-        - 服务器：\(server.displayName)（\(server.host):\(server.port)）
+        - 服务器：\(server.displayName)（\(server.host):\(String(server.port))）
         - 时间：\(formatter.string(from: Date()))
 
         \(terminal.plainText)

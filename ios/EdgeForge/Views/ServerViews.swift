@@ -28,7 +28,7 @@ struct ServerListView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(server.displayName)
                                 .foregroundStyle(.primary)
-                            Text("\(server.username)@\(server.host):\(server.port)"
+                            Text("\(server.username)@\(server.host):\(String(server.port))"
                                  + " · \(credentialSummary(server))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -85,7 +85,7 @@ struct ServerListView: View {
             }
         } message: {
             if let server = serverPendingDelete {
-                Text("将删除「\(server.displayName)」（\(server.host):\(server.port)）"
+                Text("将删除「\(server.displayName)」（\(server.host):\(String(server.port))）"
                      + "的本地记录、Keychain 里保存的密码/私钥/口令"
                      + "与已记录的服务器指纹。此操作不可恢复；"
                      + "服务器本身与已部署的中转/反代不受影响。")
@@ -162,7 +162,7 @@ private struct ServerStatusRowView: View {
             }
         } message: {
             if case .awaitingConfirmation(let fingerprint) = state?.handshake {
-                Text("服务器「\(server.displayName)」（\(server.host):\(server.port)）"
+                Text("服务器「\(server.displayName)」（\(server.host):\(String(server.port))）"
                      + "的指纹：\n\(fingerprint)\n"
                      + "请先与服务器上 ssh-keygen 显示的指纹核对一致再确认。"
                      + "确认后将记录该指纹，并发送已保存的凭据认证一次；"
@@ -444,7 +444,7 @@ struct ServerEditView: View {
                 }
             } message: {
                 if let server, let storedFingerprint {
-                    Text("将忘记「\(server.displayName)」（\(server.host):\(server.port)）"
+                    Text("将忘记「\(server.displayName)」（\(server.host):\(String(server.port))）"
                          + "已记录的指纹：\n\(storedFingerprint)\n"
                          + "下次连接时将重新确认新指纹，确认前不会发送凭据。"
                          + "若指纹是无故变化的，可能是有人冒充服务器，不要忘记。")
@@ -477,7 +477,7 @@ struct ServerEditView: View {
         let trimmedHost = host.trimmingCharacters(in: .whitespaces)
         let port = Int(portText.trimmingCharacters(in: .whitespaces)) ?? server.port
         if trimmedHost.lowercased() != server.host.lowercased() || port != server.port {
-            changes.append("· 服务器地址将从 \(server.host):\(server.port) "
+            changes.append("· 服务器地址将从 \(server.host):\(String(server.port)) "
                            + "改为 \(trimmedHost):\(port)，旧地址的指纹记录将被清除，"
                            + "新地址首次连接需重新确认指纹")
         }

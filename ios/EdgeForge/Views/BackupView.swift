@@ -2,6 +2,33 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+/// 口令输入框带眼睛显示/隐藏。
+struct PassphraseField: View {
+    let title: String
+    @Binding var text: String
+    @State private var visible = false
+
+    var body: some View {
+        HStack {
+            if visible {
+                TextField(title, text: $text)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+            } else {
+                SecureField(title, text: $text)
+            }
+            Button {
+                visible.toggle()
+            } label: {
+                Image(systemName: visible ? "eye.slash" : "eye")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(visible ? "隐藏口令" : "显示口令")
+        }
+    }
+}
+
 /// 备份与恢复入口（历史页）：导出加密备份（口令）、从备份恢复。
 /// 恢复选文件用 UIKit UIDocumentPicker（不用 SwiftUI
 /// fileImporter，ArgoSSH 真机踩过点不了文件的坑）。
@@ -50,15 +77,34 @@ struct BackupSectionView: View {
                 }
             }
         }
-        .alert("输入备份口令", isPresented: $showRestorePassphrase) {
-            SecureField("备份口令", text: $restorePassphrase)
-            Button("取消", role: .cancel) {
-                pendingData = nil
-                restorePassphrase = ""
+        .sheet(isPresented: $showRestorePassphrase) {
+            NavigationStack {
+                Form {
+                    Section {
+                        PassphraseField(title: "备份口令",
+                                        text: $restorePassphrase)
+                        Text("输入导出备份时设置的口令。口令错误不会覆盖任何现有数据。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section {
+                        Button("解密") {
+                            showRestorePassphrase = false
+                            decryptPending()
+                        }
+                        .font(.headline)
+                    }
+                }
+                .navigationTitle("输入备份口令")
+                .toolbar {
+                    Button("取消") {
+                        pendingData = nil
+                        restorePassphrase = ""
+                        showRestorePassphrase = false
+                    }
+                }
             }
-            Button("解密") { decryptPending() }
-        } message: {
-            Text("输入导出备份时设置的口令。口令错误不会覆盖任何现有数据。")
+            .presentationDetents([.medium])
         }
         .alert("确认覆盖恢复？", isPresented: $showOverwriteConfirm) {
             Button("取消", role: .cancel) {
@@ -122,8 +168,8 @@ private struct ExportBackupView: View {
         NavigationStack {
             Form {
                 Section {
-                    SecureField("备份口令", text: $passphrase)
-                    SecureField("再输一次口令", text: $confirmPassphrase)
+                    PassphraseField(title: "备份口令", text: $passphrase)
+                    PassphraseField(title: "再输一次口令", text: $confirmPassphrase)
                     if !passphrase.isEmpty && passphrase.count < 8 {
                         Text("口令偏弱：少于 8 位容易被离线猜解，"
                              + "备份含 SSH 密码/私钥，建议至少 8 位"
