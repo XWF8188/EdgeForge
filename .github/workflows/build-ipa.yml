@@ -6,8 +6,8 @@ on:
 
 jobs:
   build:
-    # Breeze 定（2026-12-29）：排 macOS arm64（macos-26），排不到继续排，不退 Intel
-    runs-on: macos-26
+    # Breeze 定（2026-12-29）：排 macOS arm64（macos-26 两轮排队 15 分钟被取消，改 macos-15 arm64），排不到继续排，不退 Intel
+    runs-on: macos-15
     defaults:
       run:
         working-directory: ios
