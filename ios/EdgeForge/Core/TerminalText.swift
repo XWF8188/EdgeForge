@@ -99,7 +99,10 @@ struct TerminalBuffer: Equatable {
     }
 
     mutating func appendOutput(_ chunk: String) {
-        for character in TerminalText.stripANSI(chunk) {
+        // 按 Unicode 标量迭代：Swift 的 Character 会把 \r\n 合成单个
+        // 字形簇，逐 Character 迭代永远匹配不到单独的 \r / \n。
+        for scalar in TerminalText.stripANSI(chunk).unicodeScalars {
+            let character = Character(scalar)
             if pendingCR {
                 pendingCR = false
                 if character == "\n" {
