@@ -47,9 +47,9 @@ enum RelayCommand {
     /// relay.sh 下载地址：主地址 + 备选镜像（照 README 下载镜像一节）。
     static let scriptURLs = [
         "https://edge.weibreeze.com/relay.sh",
-        "https://cdn.jsdelivr.net/gh/XWF8188/edgeIP-forge@main/scripts/relay.sh",
-        "https://raw.githubusercontent.com/XWF8188/edgeIP-forge/main/scripts/relay.sh",
-        "https://cdn.statically.io/gh/XWF8188/edgeIP-forge/main/scripts/relay.sh",
+        "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/relay.sh",
+        "https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/relay.sh",
+        "https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/relay.sh",
     ]
 
     // MARK: - 校验

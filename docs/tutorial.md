@@ -6,11 +6,11 @@
 
 ## 一、iOS App「EdgeForge」
 
-原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.2，
+原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.3，
 最低 iOS 26。CF 多地区优选（trace 样本加大）、机房测速
 DMIT + RackNerd 双分组、中转 / 自建反代 SSH 一键部署都在 App 内，
 外观同样是日间 / 夜间 / 跟随系统三模式。
-下载：[EdgeForge v0.1.2 Release](https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.2)
+下载：[EdgeForge v0.1.3 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.3)
 （未签名 IPA，需自行签名安装）。
 
 App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
@@ -49,9 +49,9 @@ App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
 下载镜像（主地址不通时换）：
 
 - https://edge.weibreeze.com/cf-best.py
-- https://cdn.jsdelivr.net/gh/XWF8188/edgeIP-forge@main/scripts/cf-best.py
-- https://raw.githubusercontent.com/XWF8188/edgeIP-forge/main/scripts/cf-best.py
-- https://cdn.statically.io/gh/XWF8188/edgeIP-forge/main/scripts/cf-best.py
+- https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/cf-best.py
+- https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/cf-best.py
+- https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/cf-best.py
 
 ### 手机测速
 
@@ -70,7 +70,7 @@ App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
 ## 三、机房测速（DMIT + RackNerd）
 
 想买哪家先测哪组。生成器机房测速区有 DMIT、RackNerd 双分组命令，
-或本地跑脚本（当前版本 0.1.2）：`cf-best.py --dmit` /
+或本地跑脚本（当前版本 0.1.3）：`cf-best.py --dmit` /
 `cf-best.py --racknerd`，不是电信加 `--isp 联通`（或移动 / 其它）。
 脚本 ping 优先、ping 无结果才降级 TCP 连接测时；晚高峰再测一轮，
 以晚高峰结果为准。电信 / 联通 / 移动分开测、分开看。

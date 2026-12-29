@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-cf-best.py — edgeIP-forge 测速脚本（Python 3 标准库，Windows/macOS/Linux 通用）
+cf-best.py — EdgeForge 测速脚本（Python 3 标准库，Windows/macOS/Linux 通用）
 
 三个模式：
   1) CF 多地区优选（默认）：扫 Cloudflare 官方 IPv4 段，按实际落点机房（colo）
@@ -29,7 +29,7 @@ cf-best.py — edgeIP-forge 测速脚本（Python 3 标准库，Windows/macOS/Li
 默认地区八个全开、每地区保留 3 个 IP、运营商标签默认电信，
 所以最短命令只需 --domain（手机版再加 --phone）。
 
-版本：--version 查看（edgeIP-forge cf-best x.y.z），报告头也带版本号，
+版本：--version 查看（EdgeForge cf-best x.y.z），报告头也带版本号，
 方便确认下载到的是不是最新版（下载失败误跑旧版时先查这个）。
 
 报告默认存到当前目录下自动创建的 cf-best-reports/ 文件夹；
@@ -52,7 +52,7 @@ import sys
 import time
 import urllib.request
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 # ---------------------------------------------------------------------------
 # 基础数据
@@ -525,7 +525,7 @@ def build_report(results, regions, keep, isp, domain, notes=None, now=None,
     out = []
     out.append("# Cloudflare 优选 IP 报告")
     out.append("")
-    out.append("- 脚本版本：edgeIP-forge cf-best %s" % __version__)
+    out.append("- 脚本版本：EdgeForge cf-best %s" % __version__)
     out.append("- 时间：%s" % now.strftime("%Y-%m-%d %H:%M:%S"))
     out.append("- 运营商标签：%s" % isp)
     out.append("- 隧道域名：%s" % domain)
@@ -723,7 +723,7 @@ def build_racknerd_report(rows, isp, now=None):
     ok = [r for r in rows if r.get("avg") is not None]
     ok.sort(key=lambda r: (r.get("loss") or 0, r["avg"]))
     out = ["# RackNerd 机房测速报告", "",
-           "- 脚本版本：edgeIP-forge cf-best %s" % __version__,
+           "- 脚本版本：EdgeForge cf-best %s" % __version__,
            "- 时间：%s" % now.strftime("%Y-%m-%d %H:%M:%S"),
            "- 运营商标签：%s" % isp,
            "- 测试对象：RackNerd 四机房 Looking Glass 服务器"
@@ -801,7 +801,7 @@ def build_dmit_report(rows, isp, now=None):
     ok = [r for r in rows if r.get("avg") is not None]
     ok.sort(key=lambda r: (r.get("loss") or 0, r["avg"]))
     out = ["# DMIT 机房测速报告", "",
-           "- 脚本版本：edgeIP-forge cf-best %s" % __version__,
+           "- 脚本版本：EdgeForge cf-best %s" % __version__,
            "- 时间：%s" % now.strftime("%Y-%m-%d %H:%M:%S"),
            "- 运营商标签：%s" % isp,
            "- 测试对象：DMIT 四目标（来源 lg.dmit.sh，核实日期 2026-12-24）",
@@ -902,10 +902,10 @@ def prepare_output_path(output="", now=None):
 def parse_args(argv=None):
     """解析参数并填默认值（--phone 时用手机版默认值）。可被单元测试直接调用。"""
     p = argparse.ArgumentParser(
-        description="edgeIP-forge 测速：CF 多地区优选 IP / DMIT 机房测速 / RackNerd 机房测速。"
+        description="EdgeForge 测速：CF 多地区优选 IP / DMIT 机房测速 / RackNerd 机房测速。"
                     "测速前请关掉代理，晚高峰测最准。")
     p.add_argument("--version", action="version",
-                   version="edgeIP-forge cf-best %s" % __version__,
+                   version="EdgeForge cf-best %s" % __version__,
                    help="显示脚本版本")
     p.add_argument("--domain", default="", help="隧道域名（CF 优选模式必填），如 tunnel.example.com")
     p.add_argument("--isp", default="telecom",

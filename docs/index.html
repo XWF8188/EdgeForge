@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>edgeIP-forge — EdgeForge App / CF 优选 / DMIT + RackNerd 机房测速 / 中转反代</title>
+<title>EdgeForge — EdgeForge App / CF 优选 / DMIT + RackNerd 机房测速 / 中转反代</title>
 <meta name="description" content="iOS App「EdgeForge」下载与命令生成器：CF 多地区优选、DMIT（CN2 GIA 优化）与 RackNerd（普通 BGP）双分组机房测速、中转 / 自建反代部署。填参数复制命令，本地电脑或自己服务器上运行。">
 <link rel="icon" type="image/png" href="app-icon.png">
 <link rel="apple-touch-icon" href="app-icon.png">
@@ -265,7 +265,7 @@
     .btn,.region{transition:none}.btn:hover{transform:none}
   }
 
-  /* ===== v0.1.2 轻量系统风（与 App 同风格：橙色强调 #f26d00 系、圆角卡片、系统字体） ===== */
+  /* ===== v0.1.3 轻量系统风（与 App 同风格：橙色强调 #f26d00 系、圆角卡片、系统字体） ===== */
   body::before{background:radial-gradient(720px 320px at 82% -80px,var(--glow),transparent 70%)}
   .brand-icon{width:32px;height:32px;border-radius:8px;flex:none;display:block}
   .theme-switch{border-radius:999px}
@@ -342,18 +342,24 @@
     .app-icon-lg{width:72px;height:72px;border-radius:17px}
     .app-layout{gap:.8rem}
     .app-layout>div{flex-basis:100%}
-    .actions{flex-direction:column;align-items:stretch}
-    .actions .btn{width:100%;text-align:center}
+    .actions{gap:.45rem}
+    .actions .btn{padding:.5rem .9rem;font-size:.88rem;border-radius:10px}
+    .btn{padding:.55rem 1rem;font-size:.9rem}
     h2{font-size:1.15rem}
     table.rank{font-size:.82rem}
     .module-box,.note-box{padding:.75rem;border-radius:14px}
   }
+  .to-top{position:fixed;right:1rem;bottom:1rem;z-index:30;width:42px;height:42px;
+    border-radius:50%;border:1px solid var(--border);background:var(--surface);
+    color:var(--accent);font-size:18px;cursor:pointer;box-shadow:var(--shadow);
+    opacity:0;pointer-events:none;transition:opacity .2s}
+  .to-top.show{opacity:1;pointer-events:auto}
 </style>
 </head>
 <body>
 <header>
   <div class="topbar">
-    <a class="brand" href="#"><img class="brand-icon" src="app-icon.png" alt="" width="32" height="32">edgeIP-forge<i>EdgeForge · CF 优选 · 机房测速</i></a>
+    <a class="brand" href="#"><img class="brand-icon" src="app-icon.png" alt="" width="32" height="32">EdgeForge<i>EdgeForge · CF 优选 · 机房测速</i></a>
     <div class="theme-switch" role="group" aria-label="显示模式">
       <button type="button" data-theme-choice="light" aria-pressed="false">日间</button>
       <button type="button" data-theme-choice="dark" aria-pressed="false">夜间</button>
@@ -372,7 +378,7 @@
     </div>
   </div>
   <nav class="entry-grid" aria-label="主要入口">
-    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.2</strong><span>iOS App（最低 iOS 26），CF 优选、DMIT + RackNerd 双分组测速、中转部署都在手机里。</span></a>
+    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.3</strong><span>iOS App（最低 iOS 26），CF 优选、DMIT + RackNerd 双分组测速、中转部署都在手机里。</span></a>
     <a class="entry-card" href="#module-cf"><span class="entry-no">02 · CF 优选</span><strong>CF 多地区优选</strong><span>生成本地命令扫 CF 官方 IP 段，按地区分组、一行一个 IP:端口排名，含手机版。</span></a>
     <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>DMIT + RackNerd</strong><span>DMIT 为 CN2 GIA 优化口径，RackNerd 为普通 BGP；双分组各自生成测速命令。</span></a>
   </nav>
@@ -383,7 +389,7 @@
 <section id="edgeforge" class="module-box">
   <div class="module-head">
     <h2>一 · iOS App 下载 · EdgeForge</h2>
-    <span class="badge">v0.1.2 · 最低 iOS 26</span>
+    <span class="badge">v0.1.3 · 最低 iOS 26</span>
   </div>
   <p class="lead">原生 iOS App，主屏幕显示名就是「EdgeForge」。把测速和部署都搬进手机，不用再开电脑 / a-Shell。测速前同样要关代理 / VPN。</p>
   <div class="card">
@@ -397,8 +403,8 @@
           <li><strong>三模式外观</strong>：日间 / 夜间 / 跟随系统，与本站一致。</li>
         </ul>
         <div class="actions">
-          <a class="btn" href="https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.2">下载 EdgeForge 0.1.2（未签名 IPA，需自行签名安装）</a>
-          <a class="btn" href="https://github.com/XWF8188/edgeIP-forge">GitHub 仓库</a>
+          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.3">下载 EdgeForge 0.1.3（未签名 IPA，需自行签名安装）</a>
+          <a class="btn" href="https://github.com/XWF8188/EdgeForge">GitHub 仓库</a>
         </div>
       </div>
     </div>
@@ -773,7 +779,7 @@
 </section>
 </main>
 <footer>
-  <p>edgeIP-forge · edge.weibreeze.com</p>
+  <p>EdgeForge · edge.weibreeze.com</p>
 </footer>
 <script>
 "use strict";
@@ -783,15 +789,15 @@
    作页面下方备选命令，主地址不通时手动换。镜像内容与主地址一致。 */
 var CF_PY_URLS = [
   "https://edge.weibreeze.com/cf-best.py",
-  "https://cdn.jsdelivr.net/gh/XWF8188/edgeIP-forge@main/scripts/cf-best.py",
-  "https://raw.githubusercontent.com/XWF8188/edgeIP-forge/main/scripts/cf-best.py",
-  "https://cdn.statically.io/gh/XWF8188/edgeIP-forge/main/scripts/cf-best.py"
+  "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/cf-best.py",
+  "https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/cf-best.py",
+  "https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/cf-best.py"
 ];
 var CF_SH_URLS = [
   "https://edge.weibreeze.com/relay.sh",
-  "https://cdn.jsdelivr.net/gh/XWF8188/edgeIP-forge@main/scripts/relay.sh",
-  "https://raw.githubusercontent.com/XWF8188/edgeIP-forge/main/scripts/relay.sh",
-  "https://cdn.statically.io/gh/XWF8188/edgeIP-forge/main/scripts/relay.sh"
+  "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/relay.sh",
+  "https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/relay.sh",
+  "https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/relay.sh"
 ];
 var CF_SH_MIRRORS = {
   edge: CF_SH_URLS[0],
@@ -1567,5 +1573,7 @@ if (typeof document !== "undefined") {
   })();
 }
 </script>
+<button class="to-top" id="to-top" type="button" aria-label="回到顶部">↑</button>
+<script>(function(){var b=document.getElementById("to-top");addEventListener("scroll",function(){b.classList.toggle("show",scrollY>600)},{passive:true});b.addEventListener("click",function(){scrollTo({top:0,behavior:"smooth"})});})();</script>
 </body>
 </html>

@@ -514,7 +514,7 @@ class TestDMIT(unittest.TestCase):
     def test_report_wording(self):
         md = cf.build_dmit_report(self.fake_rows(), "电信")
         self.assertIn("# DMIT 机房测速报告", md)
-        self.assertIn("edgeIP-forge cf-best %s" % cf.__version__, md)
+        self.assertIn("EdgeForge cf-best %s" % cf.__version__, md)
         self.assertIn("lg.dmit.sh", md)
         self.assertIn("2026-12-24", md)
         self.assertIn("回程 CN2 GIA 优化", md)
@@ -584,7 +584,7 @@ class TestDMIT(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_is_0_1_2(self):
-        self.assertEqual(cf.__version__, "0.1.2")
+        self.assertEqual(cf.__version__, "0.1.3")
 
     def test_version_flag(self):
         import contextlib
@@ -595,14 +595,14 @@ class TestVersion(unittest.TestCase):
                 cf.parse_args(["--version"])
         self.assertEqual(cm.exception.code, 0)
         self.assertEqual(out.getvalue().strip(),
-                         "edgeIP-forge cf-best %s" % cf.__version__)
+                         "EdgeForge cf-best %s" % cf.__version__)
 
     def test_report_header_has_version(self):
         rows = [{"ip": "104.16.5.1", "port": 443, "colo": "NRT",
                  "latency_ms": 80, "speed_mbps": 50}]
         md = cf.build_report(rows, ["jp"], 3, "电信", "t.example.com",
                              ports=[443])
-        self.assertIn("- 脚本版本：edgeIP-forge cf-best %s" % cf.__version__, md)
+        self.assertIn("- 脚本版本：EdgeForge cf-best %s" % cf.__version__, md)
 
 
 class TestReportOutputPath(unittest.TestCase):
