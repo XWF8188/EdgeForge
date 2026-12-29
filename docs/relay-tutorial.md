@@ -238,15 +238,15 @@ IPv6 优选（App 开关默认关、脚本 `--ipv6`）测出的 [地址]:端口 
 ### 8.1 查看部署状态
 
 - **App**：部署页点「查看部署状态」（只读操作，无二次确认），终端区显示结果。
-- **入口机终端**：运行短码命令（命令名 `edgeIP-forge` 为兼容保留，不是笔误）：
+- **入口机终端**：运行短码命令：
 
   ```sh
-  edgeIP-forge            # 查看中转/反代部署信息
-  edgeIP-forge version    # 看 relay 版本
+  edgeforge            # 查看中转/反代部署信息
+  edgeforge version    # 看 relay 版本
   ACTION=info sh relay.sh # 等效查看（需 relay.sh 文件在手边）
   ```
 
-查看信息包括每种模式的：监听端口、转发目标、转发协议、服务状态（运行中/未运行/未安装）、**运行身份**（systemd DynamicUser 低权沙箱 / OpenRC nobody + setcap / OpenRC root 降级无沙箱 / 旧版未记录）、配置文件路径（`/etc/edgeIP-forge/relay.toml` 或 `reverse.toml`）。
+查看信息包括每种模式的：监听端口、转发目标、转发协议、服务状态（运行中/未运行/未安装）、**运行身份**（systemd DynamicUser 低权沙箱 / OpenRC nobody + setcap / OpenRC root 降级无沙箱 / 旧版未记录）、配置文件路径（`/etc/edgeforge/relay.toml` 或 `reverse.toml`）。
 
 ### 8.2 卸载
 
@@ -254,11 +254,11 @@ IPv6 优选（App 开关默认关、脚本 `--ipv6`）测出的 [地址]:端口 
 - **入口机终端**：
 
   ```sh
-  edgeIP-forge uninstall
+  edgeforge uninstall
   # 或 ACTION=uninstall sh relay.sh
   ```
 
-卸载删的是**全部**本项目部署：中转 + 反代两个服务、配置目录 `/etc/edgeIP-forge`、二进制与短码命令、日志轮转配置，以及旧版（改名前 edge-forge）残留文件；其它文件不动。只想停一种模式、保留另一种：目前没有单独卸载命令，卸载全部后把要保留的那种重新部署即可。
+卸载删的是**全部**本项目部署：中转 + 反代两个服务、配置目录 `/etc/edgeforge`、二进制与短码命令、日志轮转配置，以及旧版（改名前 edge-forge）残留文件；其它文件不动。只想停一种模式、保留另一种：目前没有单独卸载命令，卸载全部后把要保留的那种重新部署即可。
 
 ---
 
@@ -297,7 +297,7 @@ IPv6 优选（App 开关默认关、脚本 `--ipv6`）测出的 [地址]:端口 
 
 1. **防火墙/安全组**：商家面板 + 系统防火墙都放行监听端口了吗？both 模式 TCP+UDP 都放行了吗？
 2. **NAT 映射**：NAT 小鸡监听端口用的是商家映射端口吗？填 443 多半不通。
-3. **服务状态**：入口机跑 `edgeIP-forge`，服务状态是「运行中」吗？监听端口、转发目标对吗？
+3. **服务状态**：入口机跑 `edgeforge`，服务状态是「运行中」吗？监听端口、转发目标对吗？
 4. **客户端参数**：地址是入口机 IP、端口是监听端口吗？反代模式 SNI/Host 还是隧道域名吗（别改成入口机 IP）？
 5. **目标通不通**：中转看落地机节点本身还活着吗、节点端口放行了吗；反代看优选 IP 是否已失效，失效就重测换 IP 重部署。
 
@@ -314,8 +314,8 @@ IPv6 优选（App 开关默认关、脚本 `--ipv6`）测出的 [地址]:端口 
 
 终端或命令输出会写明失败环节与日志指引：
 
-- systemd：`journalctl -u edgeIP-forge-relay -n 50`（反代把 relay 换 reverse）；
-- OpenRC：看 `/var/log/edgeIP-forge-relay.log`（反代同理）。
+- systemd：`journalctl -u edgeforge-relay -n 50`（反代把 relay 换 reverse）；
+- OpenRC：看 `/var/log/edgeforge-relay.log`（反代同理）。
 
 验监听失败时脚本自动回滚旧版或停掉失败服务（见 9.4），旧部署不受影响。下载失败换镜像地址重试；参数报错按提示改参数。
 

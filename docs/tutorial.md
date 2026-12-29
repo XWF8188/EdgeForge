@@ -159,17 +159,17 @@ NBG1 78.47.119.196、HEL1 95.217.255.81、新加坡 5.223.7.195，
 3. Surge 节点只改地址（入口机 IP）和端口（监听端口），其余不变；
    反代模式 SNI / Host 保持隧道域名。
 
-查看部署：入口机运行 `edgeIP-forge`（命令名兼容保留）。换目标或端口
+查看部署：入口机运行 `edgeforge`。换目标或端口
 改参数重跑安装即可。relay.sh 0.3.0 起服务沙箱：systemd 用 DynamicUser
 低权用户 + ambient capability 绑低端口（如 443）+ ProtectSystem=strict
 等；OpenRC 尝试 setcap 后以 nobody 运行，setcap 不可用时明示降级
-root、无沙箱。沙箱尚未真机验证；`edgeIP-forge` 查看信息里会显示
+root、无沙箱。沙箱尚未真机验证；`edgeforge` 查看信息里会显示
 实际运行身份。
 
 卸载：
 
 ```sh
-edgeIP-forge uninstall
+edgeforge uninstall
 ```
 
 只删本项目的服务和文件。
@@ -181,5 +181,5 @@ edgeIP-forge uninstall
   只有降级 TCP 还测不通时才可能是该目标只回 ping，不等于机房不通。
   App 里是 TCP 测时，EB 测不通同理先别下结论。
 - **结果和实际不一致**：确认关了代理，以晚高峰为准，靠前的几个轮流试。
-- **装好了连不上**：查防火墙放行、监听端口映射、`edgeIP-forge` 服务状态、
+- **装好了连不上**：查防火墙放行、监听端口映射、`edgeforge` 服务状态、
   Surge 地址端口和 SNI 有没有改错。

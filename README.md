@@ -93,10 +93,8 @@ IPv6 行是 [地址]:端口，地址填方括号内、端口填方括号后。
 - **中转**：入口机 → 现有节点，TCP / UDP / 双开。
 - **自建反代**：入口机 → Cloudflare（目标填优选 IP）→ 隧道。
 
-支持 Debian / Ubuntu / Alpine、amd64 / arm64。`edgeIP-forge` 查看部署，
-`edgeIP-forge uninstall` 卸载（只删本项目）。NAT 机监听端口用商家映射端口。
-（仓库与 App 名为 EdgeForge；服务器上的命令名/路径/服务名 `edgeIP-forge`
-为已部署兼容保留，不是笔误。）
+支持 Debian / Ubuntu / Alpine、amd64 / arm64。`edgeforge` 查看部署，
+`edgeforge uninstall` 卸载（只删本项目）。NAT 机监听端口用商家映射端口。
 
 ## 快速开始
 

@@ -142,15 +142,15 @@ enum RelayCommand {
         """
     }
 
-    /// 查看部署状态（relay.sh 安装后写入的短码命令 edgeIP-forge）。
+    /// 查看部署状态（relay.sh 安装后写入的短码命令 edgeforge）。
     static let statusCommand = """
-    if command -v edgeIP-forge >/dev/null 2>&1; then edgeIP-forge; \
-    else echo '未检测到 edgeIP-forge 命令：这台机器还没部署过中转/反代（或已被卸载）。'; fi
+    if command -v edgeforge >/dev/null 2>&1; then edgeforge; \
+    else echo '未检测到 edgeforge 命令：这台机器还没部署过中转/反代（或已被卸载）。'; fi
     """
 
     /// 卸载全部（只删本项目文件/服务，relay.sh 短码 uninstall）。
     static let uninstallCommand = """
-    if command -v edgeIP-forge >/dev/null 2>&1; then edgeIP-forge uninstall; \
-    else echo '未检测到 edgeIP-forge 命令：没有可卸载的部署。'; fi
+    if command -v edgeforge >/dev/null 2>&1; then edgeforge uninstall; \
+    else echo '未检测到 edgeforge 命令：没有可卸载的部署。'; fi
     """
 }

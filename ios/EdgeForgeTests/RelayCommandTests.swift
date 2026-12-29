@@ -79,8 +79,8 @@ final class RelayCommandTests: XCTestCase {
     }
 
     func testStatusAndUninstallCommands() {
-        XCTAssertTrue(RelayCommand.statusCommand.contains("edgeIP-forge"))
-        XCTAssertTrue(RelayCommand.uninstallCommand.contains("edgeIP-forge uninstall"))
+        XCTAssertTrue(RelayCommand.statusCommand.contains("edgeforge"))
+        XCTAssertTrue(RelayCommand.uninstallCommand.contains("edgeforge uninstall"))
     }
 
     // MARK: - 服务器校验

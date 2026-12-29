@@ -33,9 +33,9 @@ EF_PROTOCOL=${EF_PROTOCOL:-${MODE:-both}}
 EF_LISTEN_ADDR=${EF_LISTEN_ADDR:-0.0.0.0}
 REALM_VERSION=${REALM_VERSION:-v2.6.2}
 
-BIN=/usr/local/bin/edgeIP-forge-relay
-SHORTCODE=/usr/local/bin/edgeIP-forge
-CONF_DIR=/etc/edgeIP-forge
+BIN=/usr/local/bin/edgeforge-relay
+SHORTCODE=/usr/local/bin/edgeforge
+CONF_DIR=/etc/edgeforge
 # 旧版（改名前 edge-forge）路径：查看/卸载时一并检测，旧装的也能卸干净
 OLD_BIN=/usr/local/bin/edge-forge-relay
 OLD_SHORTCODE=/usr/local/bin/edge-forge
@@ -54,8 +54,8 @@ EdgeForge relay $EF_VERSION
     EF_MODE=reverse EF_LISTEN=443 EF_TARGET=104.16.0.1 EF_TARGET_PORT=443 \
       sh relay.sh
 
-  查看部署信息：  ACTION=info sh relay.sh   （或直接运行 edgeIP-forge）
-  卸载全部：      ACTION=uninstall sh relay.sh   （或 edgeIP-forge uninstall）
+  查看部署信息：  ACTION=info sh relay.sh   （或直接运行 edgeforge）
+  卸载全部：      ACTION=uninstall sh relay.sh   （或 edgeforge uninstall）
 
 参数说明：
   ACTION         install（默认）/ uninstall / info / version
@@ -153,7 +153,7 @@ detect_init() {
 # 按模式设置路径变量：svc_name conf_toml conf_env unit_file init_file log_file
 # 以及旧版对应的 old_svc_name old_conf_toml old_conf_env old_unit_file old_init_file
 set_paths() {
-    svc_name="edgeIP-forge-$1"
+    svc_name="edgeforge-$1"
     conf_toml="$CONF_DIR/$1.toml"
     conf_env="$CONF_DIR/$1.env"
     unit_file="/etc/systemd/system/$svc_name.service"
@@ -217,7 +217,7 @@ do_info() {
     echo "EdgeForge 部署信息（relay $EF_VERSION）"
     show_one relay "中转（relay）"
     show_one reverse "自建 CF 反代（reverse）"
-    echo "  卸载命令：edgeIP-forge uninstall（删全部本项目文件/服务）"
+    echo "  卸载命令：edgeforge uninstall（删全部本项目文件/服务）"
 }
 
 remove_one_service() {  # $1=服务名 $2=unit 文件 $3=init 文件
@@ -248,7 +248,7 @@ do_uninstall() {
     remove_service relay
     remove_service reverse
     rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
-    rm -f /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse
+    rm -f /etc/logrotate.d/edgeforge-relay /etc/logrotate.d/edgeforge-reverse
     rm -f "$BIN" "$SHORTCODE" "$OLD_BIN" "$OLD_SHORTCODE"
     echo "已卸载 EdgeForge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
 }
@@ -257,14 +257,14 @@ do_uninstall() {
 write_shortcode() {
     cat > "$SHORTCODE" <<'SHORTCODE_EOF'
 #!/bin/sh
-# EdgeForge 短码命令（命令名 edgeIP-forge 为兼容保留）
-#   edgeIP-forge            查看中转 / 反代部署信息
-#   edgeIP-forge uninstall  卸载全部（只删本项目文件/服务）
+# EdgeForge 短码命令
+#   edgeforge            查看中转 / 反代部署信息
+#   edgeforge uninstall  卸载全部（只删本项目文件/服务）
 set -eu
 EF_VERSION=0.3.0
-BIN=/usr/local/bin/edgeIP-forge-relay
-SHORTCODE=/usr/local/bin/edgeIP-forge
-CONF_DIR=/etc/edgeIP-forge
+BIN=/usr/local/bin/edgeforge-relay
+SHORTCODE=/usr/local/bin/edgeforge
+CONF_DIR=/etc/edgeforge
 # 旧版（改名前 edge-forge）路径：查看/卸载时一并检测
 OLD_BIN=/usr/local/bin/edge-forge-relay
 OLD_SHORTCODE=/usr/local/bin/edge-forge
@@ -282,7 +282,7 @@ status_of_svc() {
     fi
 }
 status_of() {
-    status_of_svc "edgeIP-forge-$1" \
+    status_of_svc "edgeforge-$1" \
         || status_of_svc "edge-forge-$1" \
         || echo "未安装"
 }
@@ -325,7 +325,7 @@ remove_one_service() {
     fi
 }
 remove_service() {
-    remove_one_service "edgeIP-forge-$1"
+    remove_one_service "edgeforge-$1"
     remove_one_service "edge-forge-$1"
 }
 
@@ -334,7 +334,7 @@ case ${1:-info} in
         echo "EdgeForge 部署信息（relay $EF_VERSION）"
         show_one relay "中转（relay）"
         show_one reverse "自建 CF 反代（reverse）"
-        echo "  卸载命令：edgeIP-forge uninstall（删全部本项目文件/服务）"
+        echo "  卸载命令：edgeforge uninstall（删全部本项目文件/服务）"
         ;;
     version|--version)
         echo "EdgeForge relay $EF_VERSION"
@@ -344,13 +344,13 @@ case ${1:-info} in
         remove_service relay
         remove_service reverse
         rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
-        rm -f /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse
+        rm -f /etc/logrotate.d/edgeforge-relay /etc/logrotate.d/edgeforge-reverse
         rm -f "$BIN" "$OLD_BIN" "$OLD_SHORTCODE"
         echo "已卸载 EdgeForge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
         exec rm -f "$SHORTCODE"
         ;;
     *)
-        echo "用法：edgeIP-forge（查看信息） / edgeIP-forge uninstall（卸载全部） / edgeIP-forge version" >&2
+        echo "用法：edgeforge（查看信息） / edgeforge uninstall（卸载全部） / edgeforge version" >&2
         exit 1
         ;;
 esac
@@ -711,8 +711,8 @@ EOF
         echo "安装成功：EdgeForge 自建 CF 反代已启动（relay $EF_VERSION）"
         echo "  入口地址：本机公网 IP:$EF_LISTEN（监听端口 $EF_LISTEN，TCP）"
         echo "  目标 Cloudflare：$EF_TARGET:$EF_TARGET_PORT"
-        echo "  查看信息：edgeIP-forge"
-        echo "  卸载命令：edgeIP-forge uninstall"
+        echo "  查看信息：edgeforge"
+        echo "  卸载命令：edgeforge uninstall"
         echo ""
         echo "Surge 节点行改法（隧道节点 XHTTP / WS）："
         echo "  地址换成这台入口机的公网 IP，端口换成 $EF_LISTEN，"
@@ -722,8 +722,8 @@ EOF
         echo "安装成功：EdgeForge 中转已启动（relay $EF_VERSION）"
         echo "  入口地址：本机公网 IP:$EF_LISTEN（监听端口 $EF_LISTEN，模式：$EF_PROTOCOL）"
         echo "  转发目标：$EF_TARGET:$EF_TARGET_PORT"
-        echo "  查看信息：edgeIP-forge"
-        echo "  卸载命令：edgeIP-forge uninstall"
+        echo "  查看信息：edgeforge"
+        echo "  卸载命令：edgeforge uninstall"
         echo ""
         echo "Surge 使用提示："
         echo "  把现有节点的服务器地址改成这台入口机的 IP、端口改成 $EF_LISTEN，"
