@@ -135,7 +135,7 @@ realm v2.6.2 双架构 sha256 校验、参数白名单、下载超时、启动�
 
 ## 下载镜像
 
-主地址 https://edge.weibreeze.com/cf-best.py（relay.sh 同理），备选：
+主地址 https://edge.weibreeze.com/cf-best.py 与 https://edge.weibreeze.com/relay.sh，备选：
 
 - https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/cf-best.py
 - https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/cf-best.py
