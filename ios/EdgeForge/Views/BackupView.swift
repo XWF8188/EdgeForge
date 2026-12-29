@@ -163,6 +163,8 @@ private struct ExportBackupView: View {
     @State private var confirmPassphrase = ""
     @State private var exportURL: URL?
     @State private var errorMessage: String?
+    @State private var showGenerateConfirm = false
+    @State private var showShare = false
 
     var body: some View {
         NavigationStack {
@@ -195,8 +197,18 @@ private struct ExportBackupView: View {
                                   systemImage: "square.and.arrow.up")
                         }
                     } else {
-                        Button("生成加密备份") { generate() }
-                            .font(.headline)
+                        Button("生成加密备份") {
+                            // 输完口令先跳对话框确认，再生成并分享。
+                            errorMessage = nil
+                            if passphrase.isEmpty {
+                                errorMessage = "口令不能为空"
+                            } else if passphrase != confirmPassphrase {
+                                errorMessage = "两次口令不一致"
+                            } else {
+                                showGenerateConfirm = true
+                            }
+                        }
+                        .font(.headline)
                     }
                 }
             }
@@ -204,6 +216,23 @@ private struct ExportBackupView: View {
                 // 临时加密文件用后删，不在临时目录留副本。
                 if let exportURL {
                     try? FileManager.default.removeItem(at: exportURL)
+                }
+            }
+            .confirmationDialog("生成加密备份？",
+                                isPresented: $showGenerateConfirm,
+                                titleVisibility: .visible) {
+                Button("生成并分享") {
+                    generate()
+                    if exportURL != nil { showShare = true }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("将生成含 \(serverStore.servers.count) 台服务器与 SSH "
+                     + "凭据的加密备份文件并打开分享。口令丢了无法恢复。")
+            }
+            .sheet(isPresented: $showShare) {
+                if let exportURL {
+                    ActivityShareSheet(items: [exportURL])
                 }
             }
             .navigationTitle("导出加密备份")
@@ -282,4 +311,17 @@ private struct DocumentPicker: UIViewControllerRepresentable {
             onPick(nil)
         }
     }
+}
+
+/// 系统分享面板（生成备份后直接弹出）。
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items,
+                                 applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController,
+                                context: Context) {}
 }

@@ -287,17 +287,12 @@ struct RelayView: View {
     private var terminalView: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(terminal.displayLines) { line in
-                        Text(line.text.isEmpty ? " " : line.text)
-                            .font(line.kind == .command
-                                  ? .caption.monospaced().bold()
-                                  : .caption.monospaced())
-                            .foregroundStyle(terminalColor(line.kind))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                            .id(line.id)
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    // 单个 AttributedString 文本：长按可跨行选段复制。
+                    Text(terminalAttributed)
+                        .font(.caption.monospaced())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
                     Color.clear
                         .frame(height: 1)
                         .id("terminal-bottom")
@@ -314,6 +309,21 @@ struct RelayView: View {
                 proxy.scrollTo("terminal-bottom", anchor: .bottom)
             }
         }
+    }
+
+    private var terminalAttributed: AttributedString {
+        var result = AttributedString()
+        for (index, line) in terminal.displayLines.enumerated() {
+            var part = AttributedString(
+                (line.text.isEmpty ? " " : line.text)
+                + (index < terminal.displayLines.count - 1 ? "\n" : ""))
+            part.foregroundColor = terminalColor(line.kind)
+            if line.kind == .command {
+                part.font = .caption.monospaced().bold()
+            }
+            result += part
+        }
+        return result
     }
 
     private func terminalColor(_ kind: TerminalBuffer.Kind) -> Color {
