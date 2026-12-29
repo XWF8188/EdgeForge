@@ -221,7 +221,7 @@ final class ScanEngine: ObservableObject {
     ) async -> [String: String] {
         let colos = await parallelMap(candidates, workers: workers) { candidate in
             await ProbeService.traceColo(ip: candidate.ip, host: host, port: candidate.port)
-        } onProgress: onProgress
+        } onProgress: { onProgress($0) }
         var map: [String: String] = [:]
         for (candidate, colo) in zip(candidates, colos) {
             if let colo {
