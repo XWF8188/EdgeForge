@@ -1,8 +1,8 @@
-# XcodeGen 工程定义（App 名 EdgeForge，xiao 2026-12-29 定名；仓库名仍 edgeIP-forge）。
+# XcodeGen 工程定义（App 名 EdgeForge，xiao 2026-12-29 定名；仓库名同为 EdgeForge）。
 # 改名时集中改这里：name / targets 名 / PRODUCT_NAME /
 # PRODUCT_BUNDLE_IDENTIFIER / INFOPLIST_KEY_CFBundleDisplayName，
 # 以及 ios/EdgeForge/App/AppConfig.swift 里的 displayName，并同步目录名与
-# .github/workflows/build-ipa.yml 里的工程名。仓库名 edgeIP-forge 不在此列。
+# .github/workflows/build-ipa.yml 里的工程名。
 name: EdgeForge
 options:
   bundleIdPrefix: com.weibreeze
@@ -45,8 +45,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.weibreeze.edgeforge
         PRODUCT_NAME: EdgeForge
-        MARKETING_VERSION: "0.1.4"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "0.1.5"
+        CURRENT_PROJECT_VERSION: "4"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

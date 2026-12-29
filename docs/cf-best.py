@@ -5,8 +5,11 @@ cf-best.py — EdgeForge 测速脚本（Python 3 标准库，Windows/macOS/Linux
 
 三个模式：
   1) CF 多地区优选（默认）：扫 Cloudflare 官方 IPv4 段，按实际落点机房（colo）
-     分组排名（日本首选，另有韩国/香港/台湾/新加坡/荷兰/德国/美国），输出优选 IP 名单报告。
+     分组排名（日本首选，另有韩国/香港/台湾/新加坡/荷兰/德国/英国/法国/美国/加拿大/澳大利亚，共十二地区），输出优选 IP 名单报告。
      原理：优选 IP 必须是 CF 官方 IP；节点地址填 IP，SNI/Host 填你的隧道域名。
+     加 --ipv6（默认关）时在 IPv4 之外加扫官方 IPv6 段（抽样封顶，耗时更长），
+     端口与 IPv4 同一套 CF HTTPS 端口；IPv6 结果写 [地址]:端口，
+     需节点/客户端支持 IPv6，落点同样由运营商路由决定、不承诺地区命中。
   2) DMIT 机房测速（--dmit，想买 DMIT 时选机房/线路用）：测东京 TYO Pro、
      香港 HKG Pro、洛杉矶 LAX Pro / LAX EB 四目标的延迟与丢包。Pro 为
      CN2 GIA 优化线路（各目标口径见报告线路说明），EB 为联通 AS9929 +
@@ -26,7 +29,7 @@ cf-best.py — EdgeForge 测速脚本（Python 3 标准库，Windows/macOS/Linux
 封锁/限速程度可能不同。默认六个端口全测（电脑版抽样 600×6=3600 个组合，
 手机 --phone 自动下调抽样防发热）；只想测部分端口用 --ports 逗号分隔选，
 如 --ports 443 只测 443。每个 IP×端口组合分别测，报告排名带 IP:端口。
-默认地区八个全开、每地区保留 3 个 IP、运营商标签默认电信，
+默认地区十二个全开、每地区保留 3 个 IP、运营商标签默认电信，
 所以最短命令只需 --domain（手机版再加 --phone）。
 
 版本：--version 查看（EdgeForge cf-best x.y.z），报告头也带版本号，
@@ -52,7 +55,7 @@ import sys
 import time
 import urllib.request
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 
 # ---------------------------------------------------------------------------
 # 基础数据
@@ -67,6 +70,33 @@ BUILTIN_CF_RANGES = [
 ]
 CF_RANGES_URL = "https://www.cloudflare.com/ips-v4"
 
+# Cloudflare 官方 IPv6 段（内置兜底；--ipv6 时尝试从官网 ips-v6 更新。
+# 下表 2026-12-29 实抓官网核对，共 7 段。）
+BUILTIN_CF_RANGES_V6 = [
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32",
+    "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29",
+    "2c0f:f248::/32",
+]
+CF_RANGES_V6_URL = "https://www.cloudflare.com/ips-v6"
+
+# IPv6 加扫封顶：抽样 IP 数不超过 IPv4 抽样的一半、且绝对上限 300，
+# trace 候选不超过 trace 上限的 1/3，避免总耗时翻倍失控。
+IPV6_SAMPLE_CAP = 300
+
+
+def ipv6_sample_total(sample):
+    """--ipv6 时 IPv6 段抽样 IP 总数（封顶口径，见 IPV6_SAMPLE_CAP）。"""
+    return min(IPV6_SAMPLE_CAP, max(1, (int(sample) + 1) // 2))
+
+
+def ipv6_trace_limit(trace_limit):
+    """--ipv6 时 IPv6 组合 trace 候选上限（trace 上限的 1/3，向上取整）。"""
+    return max(1, (int(trace_limit) + 2) // 3)
+
+
+def is_ipv6(ip):
+    return ":" in str(ip)
+
 # 地区定义：顺序即报告顺序，日本置顶。colo 为 CF 机房代码。
 REGIONS = [
     ("jp", "日本", ["NRT", "KIX"]),
@@ -76,8 +106,13 @@ REGIONS = [
     ("sg", "新加坡", ["SIN"]),
     ("nl", "荷兰", ["AMS"]),
     ("de", "德国", ["FRA"]),
+    ("gb", "英国", ["LHR", "MAN", "EDI"]),
+    ("fr", "法国", ["CDG", "MRS", "LYS", "BOD"]),
     ("us", "美国", ["LAX", "SJC", "SEA", "ORD", "DFW", "IAD", "ATL", "MIA",
                      "EWR", "SFO", "PDX", "PHX", "DEN", "IAH", "BOS", "CLT"]),
+    ("ca", "加拿大", ["YYZ", "YVR", "YUL", "YYC",
+                       "YWG", "YHZ", "YXE", "YOW"]),
+    ("au", "澳大利亚", ["SYD", "MEL", "BNE", "PER", "ADL", "CBR", "HBA"]),
 ]
 REGION_BY_COLO = {colo: key for key, _name, colos in REGIONS for colo in colos}
 REGION_NAME = {key: name for key, name, _c in REGIONS}
@@ -88,14 +123,18 @@ ISP_ALIASES = {
     "telecom": "电信", "china telecom": "电信", "电信": "电信",
     "unicom": "联通", "china unicom": "联通", "联通": "联通",
     "mobile": "移动", "china mobile": "移动", "移动": "移动",
-    "other": "其它", "其它": "其它", "其他": "其它",
 }
 
 
 def normalize_isp(value):
-    """运营商标签归一化；未知标签归入「其它」。"""
+    """运营商标签归一化；只认电信/联通/移动，未知标签报错。"""
     text = str(value or "").strip()
-    return ISP_ALIASES.get(text.lower(), ISP_ALIASES.get(text, "其它"))
+    label = ISP_ALIASES.get(text.lower(), ISP_ALIASES.get(text))
+    if label is None:
+        raise ValueError(
+            "未知运营商标签 %s，可选 电信 / 联通 / 移动"
+            "（telecom / unicom / mobile）" % (text or "(空)"))
+    return label
 
 # DMIT 四目标（来源：DMIT 官方 Looking Glass lg.dmit.sh，核实日期 2026-12-24。
 # Pro 三目标为 CN2 GIA 优化口径，各目标细节见 note；LAX EB 不是 CN2，
@@ -198,10 +237,15 @@ def expand_combos(ips, ports):
 # CF 优选：抽样 / 延迟 / trace / 测速
 # ---------------------------------------------------------------------------
 
-def fetch_cf_ranges(timeout=5):
-    """尝试从 CF 官网更新 IP 段，失败用内置列表。返回 (ranges, 来源说明)。"""
+def fetch_cf_ranges(timeout=5, version=4):
+    """尝试从 CF 官网更新 IP 段，失败用内置列表。返回 (ranges, 来源说明)。
+    version=6 时拉 ips-v6；任一行非法或地址族不对整表作废走兜底。"""
+    if version == 6:
+        url, builtin, min_count = CF_RANGES_V6_URL, BUILTIN_CF_RANGES_V6, 3
+    else:
+        url, builtin, min_count = CF_RANGES_URL, BUILTIN_CF_RANGES, 5
     try:
-        req = urllib.request.Request(CF_RANGES_URL, headers={"User-Agent": "cf-best/%s" % __version__})
+        req = urllib.request.Request(url, headers={"User-Agent": "cf-best/%s" % __version__})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             text = resp.read().decode("utf-8", "replace")
         ranges = []
@@ -209,13 +253,15 @@ def fetch_cf_ranges(timeout=5):
             line = line.strip()
             if not line:
                 continue
-            ipaddress.ip_network(line)  # 校验，非法行直接抛错走兜底
+            net = ipaddress.ip_network(line)  # 校验，非法行直接抛错走兜底
+            if net.version != version:
+                raise ValueError("地址族不符：%s" % line)
             ranges.append(line)
-        if len(ranges) >= 5:
+        if len(ranges) >= min_count:
             return ranges, "官网实时更新"
     except Exception:
         pass
-    return list(BUILTIN_CF_RANGES), "内置列表（官网更新失败）"
+    return list(builtin), "内置列表（官网更新失败）"
 
 
 def sample_ips(ranges, total, rng):
@@ -356,13 +402,28 @@ def download_speed(ip, nbytes=5_000_000, timeout=10.0, port=443):
 def run_cf_scan(args):
     rng = random.Random(args.seed)
     ports = parse_ports(getattr(args, "ports", [443]))
+    ipv6 = bool(getattr(args, "ipv6", False))
     ranges, src = fetch_cf_ranges()
-    print("CF IP 段：%d 段（%s）" % (len(ranges), src))
+    print("CF IPv4 段：%d 段（%s）" % (len(ranges), src))
     ips = sample_ips(ranges, args.sample, rng)
-    combos = expand_combos(ips, ports)
-    print("抽样 %d 个 IP × %d 个端口（%s）= %d 个组合，并发测 TCP 延迟…"
-          % (len(ips), len(ports), ",".join(str(x) for x in ports), len(combos)))
+    ips_v6 = []
+    if ipv6:
+        ranges_v6, src_v6 = fetch_cf_ranges(version=6)
+        print("CF IPv6 段：%d 段（%s）" % (len(ranges_v6), src_v6))
+        ips_v6 = sample_ips(ranges_v6, ipv6_sample_total(args.sample), rng)
+    combos = expand_combos(ips + ips_v6, ports)
+    print("抽样 %d 个 IPv4%s × %d 个端口（%s，IPv6 同套端口）= %d 个组合，"
+          "并发测 TCP 延迟…"
+          % (len(ips),
+             (" + %d 个 IPv6" % len(ips_v6)) if ipv6 else "",
+             len(ports), ",".join(str(x) for x in ports), len(combos)))
     notes = []
+    if ipv6:
+        notes.append("已开启 IPv6 优选（--ipv6）：在 IPv4 之外加扫 CF 官方 "
+                     "IPv6 段，端口与 IPv4 同套（443/2053/2083/2087/2096/8443"
+                     " 中所选），抽样与 trace 候选均封顶、总耗时比只测 IPv4 更长；"
+                     "IPv6 落点同样由运营商路由决定，不承诺地区命中；"
+                     "IPv6 结果写 [地址]:端口，需节点/客户端支持 IPv6 才能用。")
     if getattr(args, "sample_adjusted_from", None):
         notes.append("手机模式选了 %d 个端口，抽样已自动从约 %d 个 IP 下调到约 %d 个"
                      "（组合总数不变，防发热）；要测更多 IP 可显式加 --sample。"
@@ -379,9 +440,25 @@ def run_cf_scan(args):
         print("全部连接失败：请确认已关代理、网络能直连外网的 %s 端口。"
               % "/".join(str(x) for x in ports))
         return [], notes + ["延迟初筛全部失败，未能测速。"]
+    if ipv6:
+        v6_passed = sum(1 for ip, _p in lat if is_ipv6(ip))
+        v4_passed = len(lat) - v6_passed
+        if v6_passed == 0:
+            notes.append("IPv6 组合延迟初筛全部失败（当前网络可能无 IPv6 出口），"
+                         "本次结果仅 IPv4。")
+        elif v4_passed == 0:
+            notes.append("IPv4 组合延迟初筛全部失败，本次结果仅 IPv6。")
 
-    # 取延迟最低的一批组合做 trace 查落点
-    candidates = sorted(lat, key=lat.get)[:args.trace_limit]
+    # 取延迟最低的一批组合做 trace 查落点；开 IPv6 时两族分别取额，
+    # 保证 IPv6 候选不被 IPv4 低延迟组合挤掉（IPv6 额封顶 1/3）。
+    if ipv6:
+        v4_lat = {c: ms for c, ms in lat.items() if not is_ipv6(c[0])}
+        v6_lat = {c: ms for c, ms in lat.items() if is_ipv6(c[0])}
+        candidates = (sorted(v4_lat, key=v4_lat.get)[:args.trace_limit]
+                      + sorted(v6_lat, key=v6_lat.get)
+                      [:ipv6_trace_limit(args.trace_limit)])
+    else:
+        candidates = sorted(lat, key=lat.get)[:args.trace_limit]
     print("对延迟最低的 %d 个组合查落点机房（SNI/Host=%s）…"
           % (len(candidates), args.domain))
     colo_map = {}
@@ -506,12 +583,15 @@ def fallback_rows(results, keep):
 
 
 def row_addr(row):
-    """排名行地址：IP:端口（旧数据无 port 时按 443）。"""
+    """排名行地址：IPv4 写 IP:端口，IPv6 写 [地址]:端口（旧数据无 port
+    时按 443）。方括号是 IPv6 带端口的标准写法，复制时整行复制。"""
+    if is_ipv6(row["ip"]):
+        return "[%s]:%d" % (row["ip"], row.get("port", 443))
     return "%s:%d" % (row["ip"], row.get("port", 443))
 
 
 def build_report(results, regions, keep, isp, domain, notes=None, now=None,
-                 compact=False, ports=None):
+                 compact=False, ports=None, ipv6=False):
     """纯函数：由测速结果生成 Markdown 报告（日本置顶，无落点如实写）。
     compact=True（--phone）时省掉说明段，只留排名和一句用法，手机上好翻看。"""
     now = now or datetime.datetime.now()
@@ -529,10 +609,15 @@ def build_report(results, regions, keep, isp, domain, notes=None, now=None,
     out.append("- 时间：%s" % now.strftime("%Y-%m-%d %H:%M:%S"))
     out.append("- 运营商标签：%s" % isp)
     out.append("- 隧道域名：%s" % domain)
+    if ipv6:
+        out.append("- 地址族：IPv4 + IPv6（--ipv6 加扫官方 IPv6 段，端口与 "
+                   "IPv4 同套 CF HTTPS 端口；IPv6 行写 [地址]:端口，"
+                   "需节点/客户端支持 IPv6）")
     if ports:
-        out.append("- 测速端口：%s（一行一个 IP:端口、同一 IP 不同端口各占一行，落点分布按组合计数；"
+        out.append("- 测速端口：%s（一行一个 IP:端口%s、同一 IP 不同端口各占一行，落点分布按组合计数；"
                    "节点行端口填测出的那个，SNI 不变）"
-                   % ",".join(str(x) for x in ports))
+                   % (",".join(str(x) for x in ports),
+                      "，IPv6 行写 [地址]:端口" if ipv6 else ""))
     out.append("- 排名：按延迟 ms 从低到高，延迟相同下载速度高者靠前。")
     if not compact:
         out.append("- 说明：节点地址填优选 IP，SNI/Host 填隧道域名；"
@@ -609,7 +694,10 @@ def build_report(results, regions, keep, isp, domain, notes=None, now=None,
 
     if compact:
         out.append("用法：节点行地址填优选 IP、端口填上表测出的端口（冒号后），"
-                   "SNI/Host 保持 %s。" % domain)
+                   "SNI/Host 保持 %s。%s"
+                   % (domain,
+                      "IPv6 行是 [地址]:端口，地址填方括号内、端口填方括号后，"
+                      "且节点/客户端须支持 IPv6。" if ipv6 else ""))
         out.append("")
         return "\n".join(out)
     out.append("## 怎么用这份名单")
@@ -622,6 +710,9 @@ def build_report(results, regions, keep, isp, domain, notes=None, now=None,
     out.append("- 改后地址：<优选 IP>（从上表挑，冒号前）")
     out.append("- 改后端口：<测出的端口>（上表冒号后，如 8443；测的 443 就填 443）")
     out.append("- SNI / Host：改前改后都是 %s" % domain)
+    if ipv6:
+        out.append("- IPv6 行写 [地址]:端口：地址填方括号内的 IPv6、端口填方括号后"
+                   "的数字；节点/客户端不支持 IPv6 时改用 IPv4 行。")
     out.append("")
     return "\n".join(out)
 
@@ -909,9 +1000,9 @@ def parse_args(argv=None):
                    help="显示脚本版本")
     p.add_argument("--domain", default="", help="隧道域名（CF 优选模式必填），如 tunnel.example.com")
     p.add_argument("--isp", default="telecom",
-                   help="运营商标签：电信 / 联通 / 移动 / 其它（默认电信，只写进报告）")
-    p.add_argument("--regions", default="jp,kr,hk,tw,sg,nl,de,us",
-                   help="要看的地区，逗号分隔：jp,kr,hk,tw,sg,nl,de,us（默认全开，日本置顶）")
+                   help="运营商标签：电信 / 联通 / 移动（默认电信，只写进报告）")
+    p.add_argument("--regions", default="jp,kr,hk,tw,sg,nl,de,gb,fr,us,ca,au",
+                   help="要看的地区，逗号分隔：jp,kr,hk,tw,sg,nl,de,gb,fr,us,ca,au（默认十二地区全开，日本置顶）")
     p.add_argument("--keep", type=int, default=3, help="每地区保留行数，一行一个 IP:端口（默认 3）")
     p.add_argument("--ports", default="all",
                    help="要测的 CF HTTPS 端口，逗号分隔：443,2053,2083,2087,2096,8443"
@@ -922,6 +1013,10 @@ def parse_args(argv=None):
                    help="查落点的候选数，取延迟最低的这些（默认 120，--phone 时 60）")
     p.add_argument("--workers", type=int, default=None,
                    help="并发数（默认 100，--phone 时 24，防发热限速）")
+    p.add_argument("--ipv6", action="store_true",
+                   help="加扫 Cloudflare 官方 IPv6 段（默认关；端口与 IPv4 同套 "
+                        "443/2053/2083/2087/2096/8443，抽样封顶、耗时更长；"
+                        "结果写 [地址]:端口，需节点/客户端支持 IPv6）")
     p.add_argument("--no-speed", action="store_true", help="跳过下载测速，只按延迟排名")
     p.add_argument("--speed-bytes", type=int, default=None,
                    help="每 IP 下载测速字节数（默认 5MB，--phone 时 2MB，省流量）")
@@ -963,11 +1058,16 @@ def parse_args(argv=None):
 
     if args.dmit and args.racknerd:
         p.error("--dmit 与 --racknerd 不能同时使用，请分开测")
-    args.isp = normalize_isp(args.isp)
+    if args.ipv6 and (args.dmit or args.racknerd):
+        p.error("--ipv6 只用于 CF 优选模式，机房测速不加这个参数")
+    try:
+        args.isp = normalize_isp(args.isp)
+    except ValueError as e:
+        p.error(str(e))
     args.regions = [r.strip().lower() for r in args.regions.split(",") if r.strip()]
     unknown = [r for r in args.regions if r not in REGION_NAME]
     if unknown:
-        p.error("未知地区 %s，可选 jp,kr,hk,tw,sg,nl,de,us" % ",".join(unknown))
+        p.error("未知地区 %s，可选 jp,kr,hk,tw,sg,nl,de,gb,fr,us,ca,au" % ",".join(unknown))
     return args
 
 
@@ -999,7 +1099,8 @@ def main(argv=None):
         now = datetime.datetime.now()
         report = build_report(results, args.regions, args.keep, args.isp,
                               args.domain, notes, now=now,
-                              compact=args.phone, ports=args.ports)
+                              compact=args.phone, ports=args.ports,
+                              ipv6=args.ipv6)
 
     print()
     print(report)

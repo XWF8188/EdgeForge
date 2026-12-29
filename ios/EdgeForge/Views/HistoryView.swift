@@ -1,11 +1,29 @@
 import SwiftUI
 
-/// 历史报告：列表、查看、分享、删除。顶部放外观设置与版本行
+/// 历史日志：按三分类分组（优选 IP / 机房测速 / 中转部署），
+/// 每类可折叠/展开，默认展开（常开），展开状态 AppStorage
+/// 持久化，下次进来保持。顶部放外观设置与版本行
 /// （桌面名不带版本号，版本在这里可见）。
+/// 删除日志先弹确认框写清文件名，取消不删。
 struct HistoryView: View {
     @EnvironmentObject private var historyStore: HistoryStore
     @AppStorage(AppConfig.appearanceStorageKey)
     private var appearanceRaw = AppearanceMode.system.rawValue
+    @AppStorage(LogCategory.cfScan.expandedStorageKey)
+    private var cfExpanded = true
+    @AppStorage(LogCategory.datacenter.expandedStorageKey)
+    private var datacenterExpanded = true
+    @AppStorage(LogCategory.relay.expandedStorageKey)
+    private var relayExpanded = true
+    @State private var filePendingDelete: HistoryStore.ReportFile?
+
+    private func expandedBinding(for category: LogCategory) -> Binding<Bool> {
+        switch category {
+        case .cfScan: return $cfExpanded
+        case .datacenter: return $datacenterExpanded
+        case .relay: return $relayExpanded
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -20,16 +38,53 @@ struct HistoryView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    Text("\(AppConfig.displayName) \(AppConfig.version) · edgeIP-forge iOS App")
+                    Text("\(AppConfig.displayName) \(AppConfig.version) · iOS App")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 if historyStore.files.isEmpty {
-                    Text("还没有报告。去「CF 优选」或「机房测速」测一次，报告会自动存到这里。")
+                    Text("还没有日志。去「CF 优选」或「机房测速」测一次，"
+                         + "或在「中转部署」执行一次，日志会自动存到这里。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                ForEach(historyStore.files) { file in
+                ForEach(LogCategory.allCases, id: \.self) { category in
+                    categorySection(category)
+                }
+            }
+            .navigationTitle("历史日志")
+            .alert("删除这份日志？", isPresented: Binding(
+                get: { filePendingDelete != nil },
+                set: { if !$0 { filePendingDelete = nil } }
+            )) {
+                Button("取消", role: .cancel) { filePendingDelete = nil }
+                Button("删除", role: .destructive) {
+                    if let file = filePendingDelete {
+                        historyStore.delete(file)
+                    }
+                    filePendingDelete = nil
+                }
+            } message: {
+                if let file = filePendingDelete {
+                    Text("将删除「\(file.category.displayName)」类的日志 "
+                         + "\(file.name)，此操作不可恢复。取消则不删除。")
+                }
+            }
+            .onAppear { historyStore.reload() }
+        }
+    }
+
+    @ViewBuilder
+    private func categorySection(_ category: LogCategory) -> some View {
+        let files = historyStore.files(in: category)
+        Section {
+            DisclosureGroup(isExpanded: expandedBinding(for: category)) {
+                if files.isEmpty {
+                    Text("暂无\(category.displayName)日志")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(files) { file in
                     NavigationLink {
                         ReportDetailView(file: file)
                     } label: {
@@ -47,15 +102,22 @@ struct HistoryView: View {
                             Label("分享", systemImage: "square.and.arrow.up")
                         }
                         Button(role: .destructive) {
-                            historyStore.delete(file)
+                            filePendingDelete = file
                         } label: {
                             Label("删除", systemImage: "trash")
                         }
                     }
                 }
+            } label: {
+                HStack {
+                    Text(category.displayName)
+                        .font(.headline)
+                    Spacer()
+                    Text("\(files.count) 份")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .navigationTitle("历史报告")
-            .onAppear { historyStore.reload() }
         }
     }
 }

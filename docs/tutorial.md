@@ -1,4 +1,4 @@
-# edgeIP-forge 教程
+# EdgeForge 教程
 
 站点 https://edge.weibreeze.com 顶部三入口：App 下载 / CF 优选 /
 机房测速（DMIT + RackNerd），中转部署为独立区；右上角可切
@@ -6,11 +6,16 @@
 
 ## 一、iOS App「EdgeForge」
 
-原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.4，
-最低 iOS 26。CF 多地区优选（trace 样本加大）、机房测速
+原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.5，
+最低 iOS 26。CF 多地区优选（trace 样本加大，可选 IPv6 优选开关默认关：
+加扫官方 IPv6 段、端口与 IPv4 同套，结果写 [地址]:端口，需节点 / 客户端
+支持 IPv6）、机房测速
 DMIT + RackNerd 双分组、中转 / 自建反代 SSH 一键部署都在 App 内，
-外观同样是日间 / 夜间 / 跟随系统三模式。
-下载：[EdgeForge v0.1.4 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.4)
+外观同样是日间 / 夜间 / 跟随系统三模式。v0.1.5 新增：服务器连通性
+检测（保存服务器后自动检测、可手动刷新，不是实时监控、不会后台持续
+监测）、系统发行版 / 内核 / 架构 / 主机名 / 运行时间与 CPU / 内存 / 硬盘基本状态、部署终端风界面；安全操作均二次确认：部署、卸载、删除服务器、忘记指纹、首次信任指纹等先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。
+上述新功能与 relay 沙箱均尚未真机验证。
+下载：[EdgeForge v0.1.5 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.5)
 （未签名 IPA，需自行签名安装）。
 
 App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
@@ -21,7 +26,9 @@ App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
 ## 二、CF 多地区优选
 
 1. 关掉 Surge 等代理。
-2. 本地电脑运行（默认全地区、六端口、电信，只填域名）：
+2. 本地电脑运行（默认十二地区全开：日本 / 韩国 / 香港 / 台湾 / 新加坡 /
+   荷兰 / 德国 / 英国 / 法国 / 美国 / 加拿大 / 澳大利亚；六端口、电信，
+   只填域名；只看部分地区加 `--regions jp,hk` 这类参数）：
 
    Mac / Linux：
 
@@ -36,10 +43,16 @@ App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
    ```
 
    没装 Python 先到 python.org 装，勾上 Add python.exe to PATH。
-   不是电信加 `--isp 联通`（或移动 / 其它）；只测 443 加 `--ports 443`。
+   不是电信加 `--isp 联通`（或移动）；只测 443 加 `--ports 443`。
+   想连 IPv6 一起测加 `--ipv6`（默认关，生成器有同名开关）：加扫 CF
+   官方 IPv6 段，端口与 IPv4 同套（443 / 2053 / 2083 / 2087 / 2096 /
+   8443），抽样封顶、总耗时更长；IPv6 落点同样由运营商路由决定、
+   不承诺地区命中，结果写 [地址]:端口，需节点 / 客户端支持 IPv6。
+   尚未真机验证。
    下载失败换生成器页面的备选命令重试。
    报告存到当前目录自动创建的 `cf-best-reports/` 文件夹。
 3. 挑延迟低的 IP:端口：节点地址填 IP、端口填冒号后的，分开填；
+   IPv6 行是 [地址]:端口，地址填方括号内、端口填方括号后。
    SNI / Host 保持隧道域名。原节点行留着备用。
 4. 晚高峰（20–23 点）复测，以晚高峰结果为准。变卡就重测换 IP。
 
@@ -70,8 +83,8 @@ App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
 ## 三、机房测速（DMIT + RackNerd）
 
 想买哪家先测哪组。生成器机房测速区有 DMIT、RackNerd 双分组命令，
-或本地跑脚本（当前版本 0.1.4）：`cf-best.py --dmit` /
-`cf-best.py --racknerd`，不是电信加 `--isp 联通`（或移动 / 其它）。
+或本地跑脚本（当前版本 0.1.5）：`cf-best.py --dmit` /
+`cf-best.py --racknerd`，不是电信加 `--isp 联通`（或移动）。
 脚本 ping 优先、ping 无结果才降级 TCP 连接测时；晚高峰再测一轮，
 以晚高峰结果为准。电信 / 联通 / 移动分开测、分开看。
 
@@ -125,7 +138,12 @@ LAX EB 若 ping 无结果、降级 TCP 仍测不通，报告会标注该目标�
 3. Surge 节点只改地址（入口机 IP）和端口（监听端口），其余不变；
    反代模式 SNI / Host 保持隧道域名。
 
-查看部署：入口机运行 `edgeIP-forge`。换目标或端口改参数重跑安装即可。
+查看部署：入口机运行 `edgeIP-forge`（命令名兼容保留）。换目标或端口
+改参数重跑安装即可。relay.sh 0.3.0 起服务沙箱：systemd 用 DynamicUser
+低权用户 + ambient capability 绑低端口（如 443）+ ProtectSystem=strict
+等；OpenRC 尝试 setcap 后以 nobody 运行，setcap 不可用时明示降级
+root、无沙箱。沙箱尚未真机验证；`edgeIP-forge` 查看信息里会显示
+实际运行身份。
 
 卸载：
 

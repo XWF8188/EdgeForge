@@ -4,8 +4,15 @@ import UIKit
 /// 中转/自建反代一键部署：选入口机（SSH）→ 填参数 → 一键部署/查看状态/卸载，
 /// 也可以只复制命令自己去终端跑。部署脚本 relay.sh 在服务器上运行，
 /// 需要 root，支持 Debian/Ubuntu/Alpine、amd64/arm64。
+///
+/// 安全规矩：部署、卸载、断开、首次信任指纹都先弹确认框写清
+/// 对象与后果，取消不执行。首次连接先无凭据探指纹，用户确认
+/// 信任后才记录并发送凭据（不再静默 TOFU）。
+/// 执行输出走深色等宽终端区逐行流式追加（ANSI 剥离、上限
+/// 500 行），跑完把终端日志存入历史「中转部署」类。
 struct RelayView: View {
     @EnvironmentObject private var serverStore: ServerStore
+    @EnvironmentObject private var historyStore: HistoryStore
 
     @State private var selectedServerID: UUID?
     @State private var mode: RelayCommand.Mode = .relay
@@ -14,11 +21,24 @@ struct RelayView: View {
     @AppStorage("relay.targetPort") private var targetPort = "443"
     @State private var relayProtocol: RelayCommand.RelayProtocol = .both
 
-    @State private var logText = ""
+    @State private var terminal = TerminalBuffer()
     @State private var isRunning = false
+    @State private var isProbingTrust = false
     @State private var runTask: Task<Void, Never>?
+    @State private var showDeployConfirm = false
     @State private var showUninstallConfirm = false
+    @State private var showDisconnectConfirm = false
+    @State private var pendingTrust: PendingTrust?
     @State private var message: String?
+
+    /// 首次信任待确认：指纹未记录、凭据未发送，确认后才执行。
+    private struct PendingTrust {
+        let server: ServerProfile
+        let command: String
+        let title: String
+        let fingerprint: String
+        let publicKey: String
+    }
 
     private var selectedServer: ServerProfile? {
         serverStore.servers.first { $0.id == selectedServerID }
@@ -29,6 +49,8 @@ struct RelayView: View {
         RelayCommand.Config(mode: mode, listenPort: listenPort, target: target,
                             targetPort: targetPort, relayProtocol: relayProtocol)
     }
+
+    private var isBusy: Bool { isRunning || isProbingTrust }
 
     var body: some View {
         NavigationStack {
@@ -106,24 +128,27 @@ struct RelayView: View {
 
                 Section("操作") {
                     if isRunning {
-                        Button("断开（脚本可能已在服务器上运行）", role: .destructive) {
-                            runTask?.cancel()
+                        Button("断开（脚本可能已在服务器上运行）…", role: .destructive) {
+                            showDisconnectConfirm = true
                         }
                     } else {
                         Button("一键部署到所选服务器") {
                             deployTapped()
                         }
                         .font(.headline)
-                        .disabled(selectedServer == nil)
+                        .disabled(selectedServer == nil || isBusy)
                         Button("查看部署状态") {
-                            runOnSelected(command: RelayCommand.statusCommand,
-                                          title: "查看部署状态")
+                            if let server = selectedServer {
+                                startRun(server: server,
+                                         command: RelayCommand.statusCommand,
+                                         title: "查看部署状态")
+                            }
                         }
-                        .disabled(selectedServer == nil)
+                        .disabled(selectedServer == nil || isBusy)
                         Button("卸载全部部署", role: .destructive) {
                             showUninstallConfirm = true
                         }
-                        .disabled(selectedServer == nil)
+                        .disabled(selectedServer == nil || isBusy)
                     }
                     Button {
                         copyInstallCommand()
@@ -137,13 +162,13 @@ struct RelayView: View {
                     }
                 }
 
-                if !logText.isEmpty {
-                    Section("执行日志") {
-                        Text(logText)
-                            .font(.footnote.monospaced())
-                            .textSelection(.enabled)
+                if !terminal.isEmpty {
+                    Section("执行日志（终端）") {
+                        terminalView
+                            .listRowInsets(EdgeInsets(top: 4, leading: 8,
+                                                      bottom: 4, trailing: 8))
                         Button {
-                            UIPasteboard.general.string = logText
+                            UIPasteboard.general.string = terminal.plainText
                             message = "日志已复制"
                         } label: {
                             Label("复制日志", systemImage: "doc.on.doc")
@@ -152,16 +177,69 @@ struct RelayView: View {
                 }
             }
             .navigationTitle("中转 / 反代部署")
+            .alert("确认部署？", isPresented: $showDeployConfirm) {
+                Button("取消", role: .cancel) {}
+                Button("确认部署") {
+                    if let server = selectedServer {
+                        startRun(server: server,
+                                 command: RelayCommand.installCommand(config),
+                                 title: "一键部署（\(mode.displayName)）")
+                    }
+                }
+            } message: {
+                Text(deployConfirmMessage)
+            }
             .alert("确认卸载？", isPresented: $showUninstallConfirm) {
                 Button("取消", role: .cancel) {}
                 Button("卸载", role: .destructive) {
-                    runOnSelected(command: RelayCommand.uninstallCommand,
-                                  title: "卸载全部部署")
+                    if let server = selectedServer {
+                        startRun(server: server,
+                                 command: RelayCommand.uninstallCommand,
+                                 title: "卸载全部部署")
+                    }
                 }
             } message: {
-                Text("将卸载所选服务器上的中转+反代全部部署，"
-                     + "只删本项目的文件和服务，其它文件不动。此操作不可恢复，"
-                     + "需要时重新一键部署即可。")
+                Text(uninstallConfirmMessage)
+            }
+            .alert("确认断开？", isPresented: $showDisconnectConfirm) {
+                Button("继续等待", role: .cancel) {}
+                Button("断开", role: .destructive) {
+                    runTask?.cancel()
+                }
+            } message: {
+                Text("断开只是关掉手机这边的 SSH 连接，服务器上的脚本可能还在运行，"
+                     + "部署结果不确定。断开后可用「查看部署状态」确认。")
+            }
+            .alert("首次连接，确认信任该指纹？", isPresented: Binding(
+                get: { pendingTrust != nil },
+                set: { if !$0 { pendingTrust = nil } }
+            )) {
+                Button("取消", role: .cancel) {
+                    terminal.appendLine("已取消：未记录指纹、未发送凭据、未执行。",
+                                        kind: .notice)
+                    pendingTrust = nil
+                }
+                Button("确认信任并执行") {
+                    if let pending = pendingTrust {
+                        HostKeyStore.store(pending.publicKey,
+                                           host: pending.server.host,
+                                           port: pending.server.port)
+                        terminal.appendLine("指纹已确认并记录，开始执行。",
+                                            kind: .notice)
+                        pendingTrust = nil
+                        run(server: pending.server, command: pending.command,
+                            title: pending.title, resetTerminal: false)
+                    }
+                }
+            } message: {
+                if let pending = pendingTrust {
+                    Text("服务器「\(pending.server.displayName)」"
+                         + "（\(pending.server.host):\(pending.server.port)）的指纹：\n"
+                         + "\(pending.fingerprint)\n"
+                         + "请先与服务器上 ssh-keygen 显示的指纹核对一致再确认。"
+                         + "确认后将记录该指纹，并发送已保存的凭据执行"
+                         + "「\(pending.title)」；取消则不记录、不发送、不执行。")
+                }
             }
             .onAppear {
                 if selectedServerID == nil {
@@ -171,6 +249,81 @@ struct RelayView: View {
         }
     }
 
+    // MARK: - 终端区
+
+    private var terminalView: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(terminal.displayLines) { line in
+                        Text(line.text.isEmpty ? " " : line.text)
+                            .font(line.kind == .command
+                                  ? .caption.monospaced().bold()
+                                  : .caption.monospaced())
+                            .foregroundStyle(terminalColor(line.kind))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .id(line.id)
+                    }
+                    Color.clear
+                        .frame(height: 1)
+                        .id("terminal-bottom")
+                }
+                .padding(8)
+            }
+            .frame(height: 320)
+            .background(Color.black)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .onChange(of: terminal.displayLines.last?.id) { _, _ in
+                proxy.scrollTo("terminal-bottom", anchor: .bottom)
+            }
+            .onChange(of: terminal.partial) { _, _ in
+                proxy.scrollTo("terminal-bottom", anchor: .bottom)
+            }
+        }
+    }
+
+    private func terminalColor(_ kind: TerminalBuffer.Kind) -> Color {
+        switch kind {
+        case .command: return .white
+        case .output: return Color(white: 0.85)
+        case .notice: return .cyan
+        case .success: return .green
+        case .failure: return .red
+        }
+    }
+
+    // MARK: - 确认框文案
+
+    private var deployConfirmMessage: String {
+        guard let server = selectedServer else { return "" }
+        let listen = listenPort.trimmingCharacters(in: .whitespaces)
+        let targetAddress = target.trimmingCharacters(in: .whitespaces)
+        let targetPortText = targetPort.trimmingCharacters(in: .whitespaces)
+        var lines = [
+            "将在服务器「\(server.displayName)」（\(server.host):\(server.port)）"
+                + "上以 root 执行部署：",
+            "模式：\(mode.displayName)",
+            "监听端口：\(listen)",
+            "目标：\(targetAddress):\(targetPortText)",
+        ]
+        if mode == .relay {
+            lines.append("协议：\(relayProtocol.displayName)")
+        }
+        lines.append("若该监听端口已有部署，将被覆盖/更新。取消则不执行。")
+        return lines.joined(separator: "\n")
+    }
+
+    private var uninstallConfirmMessage: String {
+        guard let server = selectedServer else { return "" }
+        return "将卸载服务器「\(server.displayName)」（\(server.host):\(server.port)）"
+            + "上的中转+反代全部部署，只删本项目的文件和服务，其它文件不动；"
+            + "相关监听端口将停止转发。此操作不可恢复，需要时重新一键部署即可。"
+            + "取消则不执行。"
+    }
+
+    // MARK: - 操作
+
     private func deployTapped() {
         let problems = RelayCommand.validate(config)
         guard problems.isEmpty else {
@@ -178,8 +331,7 @@ struct RelayView: View {
             return
         }
         message = nil
-        runOnSelected(command: RelayCommand.installCommand(config),
-                      title: "一键部署（\(mode.displayName)）")
+        showDeployConfirm = true
     }
 
     private func copyInstallCommand() {
@@ -192,29 +344,97 @@ struct RelayView: View {
         message = "部署命令已复制：在入口机终端以 root 粘贴运行即可。"
     }
 
-    private func runOnSelected(command: String, title: String) {
-        guard let server = selectedServer, !isRunning else { return }
+    /// 执行入口：已记录指纹直接跑（不一致时 SSH 层阻断、不发凭据）；
+    /// 首次连接先无凭据探指纹，弹确认框，确认后才记录并执行。
+    private func startRun(server: ServerProfile, command: String, title: String) {
+        guard !isBusy else { return }
         if let error = server.validationError {
             message = error
             return
         }
+        message = nil
+        if HostKeyStore.storedKey(host: server.host, port: server.port) != nil {
+            run(server: server, command: command, title: title, resetTerminal: true)
+            return
+        }
+        isProbingTrust = true
+        terminal = TerminalBuffer()
+        terminal.appendLine("【\(title)】\(server.displayName)（\(server.host):\(server.port)）",
+                            kind: .notice)
+        terminal.appendLine("首次连接：先获取服务器指纹（不发送凭据）…", kind: .notice)
+        runTask = Task { @MainActor in
+            let probe = await SSHService.probeHostKey(server: server)
+            isProbingTrust = false
+            runTask = nil
+            switch probe {
+            case .success(.firstSeen(let fingerprint, let publicKey, _)):
+                pendingTrust = PendingTrust(server: server, command: command,
+                                            title: title,
+                                            fingerprint: fingerprint,
+                                            publicKey: publicKey)
+            case .success(.matched):
+                // 探指纹期间别处已记录指纹：直接执行，SSH 层复核
+                run(server: server, command: command, title: title,
+                    resetTerminal: false)
+            case .success(.mismatched(let stored, let presented, _)):
+                terminal.appendLine("✗ 服务器指纹不一致，已阻断，未发送凭据。\n"
+                                    + "已记录：\(stored)\n本次出示：\(presented)",
+                                    kind: .failure)
+                saveTerminalLog(server: server, title: title)
+            case .failure(let failure):
+                terminal.appendLine("✗ \(failure.message)", kind: .failure)
+                saveTerminalLog(server: server, title: title)
+            }
+        }
+    }
+
+    private func run(server: ServerProfile, command: String, title: String,
+                     resetTerminal: Bool) {
+        guard !isRunning else { return }
         isRunning = true
-        logText = "【\(title)】\(server.displayName)（\(server.host):\(server.port)）\n"
+        if resetTerminal {
+            terminal = TerminalBuffer()
+            terminal.appendLine("【\(title)】\(server.displayName)（\(server.host):\(server.port)）",
+                                kind: .notice)
+        }
+        terminal.appendCommand(command)
         runTask = Task { @MainActor in
             for await event in SSHService.run(server: server, command: command) {
                 switch event {
                 case .log(let text):
-                    logText += text
+                    terminal.appendOutput(text)
                 case .notice(let text):
-                    logText += text + "\n"
+                    terminal.appendLine(text, kind: .notice)
                 case .finished:
-                    logText += "\n【完成】命令执行成功（退出码 0）。\n"
+                    terminal.appendLine("✓ 完成：命令执行成功（退出码 0）。",
+                                        kind: .success)
                 case .failed(let text):
-                    logText += "\n【失败】\(text)\n"
+                    terminal.appendLine("✗ 失败：\(text)", kind: .failure)
                 }
             }
             isRunning = false
             runTask = nil
+            saveTerminalLog(server: server, title: title)
+        }
+    }
+
+    /// 终端日志存入历史「中转部署」类（部署/查看状态/卸载都归此类）。
+    private func saveTerminalLog(server: ServerProfile, title: String) {
+        guard !terminal.isEmpty else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let report = """
+        # 中转部署日志
+
+        - 操作：\(title)
+        - 服务器：\(server.displayName)（\(server.host):\(server.port)）
+        - 时间：\(formatter.string(from: Date()))
+
+        \(terminal.plainText)
+        """
+        if historyStore.save(report: report, category: .relay) != nil {
+            message = "日志已存入历史（中转部署）"
         }
     }
 }

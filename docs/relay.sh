@@ -1,5 +1,5 @@
 #!/bin/sh
-# edgeIP-forge / relay.sh
+# EdgeForge / relay.sh
 #
 # 在任何 Debian / Ubuntu / Alpine VPS 或 NAT 小鸡（amd64 / arm64）上用 realm
 # 做端口转发，两种模式可同时存在、互不覆盖：
@@ -14,11 +14,15 @@
 # realm 来源：GitHub 官方仓库 zhboner/realm 的 release 资产，默认固定 v2.6.2，
 # 双架构 sha256 写死校验（2026-12-29 实际下载官方资产计算，TOFU）。
 # REALM_VERSION=latest 改走最新版，无法固定校验和，脚本会明示风险警告。
-# 服务仍以 root 运行、无沙箱（留待真机验证后下轮），勿当已加固。
+# 服务沙箱（relay 0.3.0 起，未真机验证）：systemd 用 DynamicUser 动态低权
+# 用户 + AmbientCapabilities=CAP_NET_BIND_SERVICE 绑低端口（如 443），
+# ProtectSystem=strict 等收紧文件系统；OpenRC 尝试 setcap 给 realm 二进制
+# cap_net_bind_service 并以 nobody 运行，setcap 不可用/失败时明示降级为
+# root 运行（无沙箱），不假装已沙箱。安装脚本本身仍需 root。
 
 set -eu
 
-EF_VERSION=0.2.0
+EF_VERSION=0.3.0
 ACTION=${ACTION:-install}
 # 新参数 EF_* 优先，旧参数名兼容
 EF_MODE=${EF_MODE:-relay}
@@ -39,7 +43,7 @@ OLD_CONF_DIR=/etc/edge-forge
 
 usage() {
     cat <<EOF
-edgeIP-forge relay $EF_VERSION
+EdgeForge relay $EF_VERSION
 用法（参数经环境变量传入，需要 root）：
 
   安装 / 更新中转（转发到现有节点）：
@@ -69,6 +73,9 @@ edgeIP-forge relay $EF_VERSION
   目标填域名时由 realm 内置解析器解析并缓存，IP 变化按缓存 TTL 跟随，
   具体间隔未经真机验证；要确定性请填 IP。
   旧参数名 LISTEN_PORT / TARGET_HOST / TARGET_PORT / MODE 仍兼容。
+  服务运行身份：systemd 为 DynamicUser 低权沙箱（ambient capability 绑
+  低端口）；OpenRC 为 nobody + setcap，setcap 不可用时降级 root 并警告。
+  沙箱尚未真机验证。
 EOF
 }
 
@@ -196,11 +203,18 @@ show_one() {  # $1=模式名 $2=标题
     echo "  转发目标：$(env_get "$conf_env" EF_TARGET):$(env_get "$conf_env" EF_TARGET_PORT)"
     echo "  转发协议：$(env_get "$conf_env" EF_PROTOCOL)"
     echo "  服务状态：$(service_status "$1")"
+    sandbox=$(env_get "$conf_env" EF_SANDBOX)
+    case $sandbox in
+        systemd-dynamic) echo "  运行身份：systemd DynamicUser 低权沙箱" ;;
+        openrc-nobody)   echo "  运行身份：OpenRC nobody + setcap 低权" ;;
+        openrc-root)     echo "  运行身份：OpenRC root（setcap 不可用已降级，无沙箱）" ;;
+        *)               echo "  运行身份：未记录（旧版安装，沙箱状态未知）" ;;
+    esac
     echo "  配置文件：$conf_toml"
 }
 
 do_info() {
-    echo "edgeIP-forge 部署信息（relay $EF_VERSION）"
+    echo "EdgeForge 部署信息（relay $EF_VERSION）"
     show_one relay "中转（relay）"
     show_one reverse "自建 CF 反代（reverse）"
     echo "  卸载命令：edgeIP-forge uninstall（删全部本项目文件/服务）"
@@ -236,18 +250,18 @@ do_uninstall() {
     rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
     rm -f /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse
     rm -f "$BIN" "$SHORTCODE" "$OLD_BIN" "$OLD_SHORTCODE"
-    echo "已卸载 edgeIP-forge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
+    echo "已卸载 EdgeForge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
 }
 
 # 短码命令自包含：info 显示两种部署，uninstall 删全部
 write_shortcode() {
     cat > "$SHORTCODE" <<'SHORTCODE_EOF'
 #!/bin/sh
-# edgeIP-forge 短码命令
+# EdgeForge 短码命令（命令名 edgeIP-forge 为兼容保留）
 #   edgeIP-forge            查看中转 / 反代部署信息
 #   edgeIP-forge uninstall  卸载全部（只删本项目文件/服务）
 set -eu
-EF_VERSION=0.2.0
+EF_VERSION=0.3.0
 BIN=/usr/local/bin/edgeIP-forge-relay
 SHORTCODE=/usr/local/bin/edgeIP-forge
 CONF_DIR=/etc/edgeIP-forge
@@ -285,6 +299,13 @@ show_one() {
     echo "  转发目标：$(env_get "$env_file" EF_TARGET):$(env_get "$env_file" EF_TARGET_PORT)"
     echo "  转发协议：$(env_get "$env_file" EF_PROTOCOL)"
     echo "  服务状态：$(status_of "$1")"
+    sandbox=$(env_get "$env_file" EF_SANDBOX)
+    case $sandbox in
+        systemd-dynamic) echo "  运行身份：systemd DynamicUser 低权沙箱" ;;
+        openrc-nobody)   echo "  运行身份：OpenRC nobody + setcap 低权" ;;
+        openrc-root)     echo "  运行身份：OpenRC root（setcap 不可用已降级，无沙箱）" ;;
+        *)               echo "  运行身份：未记录（旧版安装，沙箱状态未知）" ;;
+    esac
     echo "  配置文件：$conf_dir/$1.toml"
 }
 remove_one_service() {
@@ -310,13 +331,13 @@ remove_service() {
 
 case ${1:-info} in
     info)
-        echo "edgeIP-forge 部署信息（relay $EF_VERSION）"
+        echo "EdgeForge 部署信息（relay $EF_VERSION）"
         show_one relay "中转（relay）"
         show_one reverse "自建 CF 反代（reverse）"
         echo "  卸载命令：edgeIP-forge uninstall（删全部本项目文件/服务）"
         ;;
     version|--version)
-        echo "edgeIP-forge relay $EF_VERSION"
+        echo "EdgeForge relay $EF_VERSION"
         ;;
     uninstall)
         [ "$(id -u)" = "0" ] || { echo "错误：卸载需要 root 权限。" >&2; exit 1; }
@@ -325,7 +346,7 @@ case ${1:-info} in
         rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
         rm -f /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse
         rm -f "$BIN" "$OLD_BIN" "$OLD_SHORTCODE"
-        echo "已卸载 edgeIP-forge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
+        echo "已卸载 EdgeForge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
         exec rm -f "$SHORTCODE"
         ;;
     *)
@@ -464,7 +485,7 @@ do_install() {
         if [ -f "$f" ]; then cp -p "$f" "$backup_dir/" && had_old=1; fi
     done
     cat > "$conf_toml" <<EOF
-# edgeIP-forge $EF_MODE 配置（由 relay.sh 生成，勿手改；改参数请重跑安装）
+# EdgeForge $EF_MODE 配置（由 relay.sh 生成，勿手改；改参数请重跑安装）
 [log]
 level = "warn"
 
@@ -476,6 +497,43 @@ use_udp = $use_udp
 listen = "$EF_LISTEN_ADDR:$EF_LISTEN"
 remote = "$remote_host:$EF_TARGET_PORT"
 EOF
+    chmod 0644 "$conf_toml"
+
+    cp "$realm_bin" "$BIN.tmp"
+    chmod 0755 "$BIN.tmp"
+    mv "$BIN.tmp" "$BIN"
+
+    # 沙箱判定：systemd 固定 DynamicUser；OpenRC 尝试 setcap + nobody
+    # （边界：BIN 所在文件系统 nosuid 或进程带 no_new_privs 时 file cap
+    # 不生效，届时监听验证失败走回滚，不会假装沙箱成功），
+    # 不可用/失败明示降级 root（无沙箱），绝不假装已沙箱。
+    # 注意文件 capability 与 systemd ambient capability 互斥（带 file cap 的
+    # 二进制 exec 时 ambient 集被清、NoNewPrivileges 下 file cap 又不生效），
+    # 故 systemd 路径先清掉 BIN 上可能残留的 file cap（旧 OpenRC 装过时）。
+    openrc_user=""
+    if [ "$init_system" = "systemd" ]; then
+        sandbox_mode=systemd-dynamic
+        if command -v setcap >/dev/null 2>&1; then
+            setcap -r "$BIN" >/dev/null 2>&1 || true
+        fi
+    elif command -v setcap >/dev/null 2>&1 && id nobody >/dev/null 2>&1 \
+        && setcap 'cap_net_bind_service=+ep' "$BIN" 2>/dev/null \
+        && { ! command -v getcap >/dev/null 2>&1 \
+             || getcap "$BIN" 2>/dev/null | grep -q cap_net_bind_service; } \
+        && touch "$log_file" 2>/dev/null \
+        && chown nobody "$log_file" 2>/dev/null; then
+        sandbox_mode=openrc-nobody
+        openrc_user=nobody
+        chmod 0640 "$log_file" 2>/dev/null || true
+    else
+        sandbox_mode=openrc-root
+        echo "警告：OpenRC 下 setcap 不可用或失败（缺 libcap 工具、文件系统不支持" >&2
+        echo "      file capability，或无 nobody 用户/日志不可写），服务降级为" >&2
+        echo "      root 运行、无沙箱。装 libcap 后重跑安装可启用 nobody 低权。" >&2
+        if command -v setcap >/dev/null 2>&1; then
+            setcap -r "$BIN" >/dev/null 2>&1 || true
+        fi
+    fi
     cat > "$conf_env" <<EOF
 EF_MODE=$EF_MODE
 EF_LISTEN=$EF_LISTEN
@@ -483,17 +541,14 @@ EF_TARGET=$EF_TARGET
 EF_TARGET_PORT=$EF_TARGET_PORT
 EF_PROTOCOL=$EF_PROTOCOL
 EF_LISTEN_ADDR=$EF_LISTEN_ADDR
+EF_SANDBOX=$sandbox_mode
 EOF
-    chmod 0644 "$conf_toml" "$conf_env"
-
-    cp "$realm_bin" "$BIN.tmp"
-    chmod 0755 "$BIN.tmp"
-    mv "$BIN.tmp" "$BIN"
+    chmod 0644 "$conf_env"
 
     if [ "$init_system" = "systemd" ]; then
         cat > "$unit_file" <<EOF
 [Unit]
-Description=edgeIP-forge $EF_MODE (realm)
+Description=EdgeForge $EF_MODE (realm)
 After=network-online.target
 Wants=network-online.target
 
@@ -503,6 +558,37 @@ ExecStart=$BIN -c $conf_toml
 Restart=on-failure
 RestartSec=5s
 LimitNOFILE=1048576
+# 沙箱：动态低权用户运行；低端口（如 443）靠 ambient capability 绑定，
+# 不需要 root。配置 $conf_toml 为 0644，动态用户可读；日志走 journal。
+# realm 不写状态文件，故不设 StateDirectory；ProtectSystem=strict 下
+# 全文件系统只读（/dev、/proc、/sys 等 API 目录除外）。
+# 不加 PrivateUsers：用户命名空间里的 capability 对宿主网络命名空间
+# 不生效，会绑不了低端口。不加 SystemCallFilter：未真机验证前不冒
+# 误杀 realm 系统调用的风险。
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectProc=invisible
+RemoveIPC=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target
@@ -514,12 +600,16 @@ EOF
     else
         cat > "$init_file" <<EOF
 #!/sbin/openrc-run
-# edgeIP-forge $EF_MODE (realm)
+# EdgeForge $EF_MODE (realm)
 name="$svc_name"
-description="edgeIP-forge $EF_MODE (realm)"
+description="EdgeForge $EF_MODE (realm)"
 command="$BIN"
 command_args="-c $conf_toml"
 command_background="yes"
+# 沙箱：openrc_user=nobody 时以 nobody 低权运行，低端口靠 BIN 上的
+# file capability（cap_net_bind_service，安装时 setcap 写入）绑定；
+# 为空表示 setcap 不可用已降级 root（无沙箱，安装时已警告）。
+command_user="$openrc_user"
 pidfile="/run/$svc_name.pid"
 output_log="$log_file"
 error_log="$log_file"
@@ -565,8 +655,24 @@ EOF
         if [ $had_old -eq 1 ]; then
             for f in "$BIN" "$conf_toml" "$conf_env" "$unit_file" "$init_file"; do
                 base=$(basename "$f")
-                if [ -f "$backup_dir/$base" ]; then cp -p "$backup_dir/$base" "$f"; fi
+                if [ -f "$backup_dir/$base" ]; then
+                    cp -p "$backup_dir/$base" "$f"
+                else
+                    # 旧装没有此文件（如旧版无 unit/init 之一）：删掉本次
+                    # 新写的，避免新沙箱 unit 配旧配置残留
+                    rm -f "$f"
+                fi
             done
+            # file capability 不随 cp -p 备份/恢复：OpenRC 回滚后给恢复的
+            # BIN 补回 cap，否则旧 nobody 服务绑不了低端口。systemd 路径
+            # 反之清 cap，避免 file cap 清掉 ambient 集（见安装处注释）。
+            if [ "$init_system" = "systemd" ]; then
+                if command -v setcap >/dev/null 2>&1 && [ -f "$BIN" ]; then
+                    setcap -r "$BIN" >/dev/null 2>&1 || true
+                fi
+            elif command -v setcap >/dev/null 2>&1 && [ -f "$BIN" ]; then
+                setcap 'cap_net_bind_service=+ep' "$BIN" >/dev/null 2>&1 || true
+            fi
             if [ "$init_system" = "systemd" ]; then
                 systemctl daemon-reload >/dev/null 2>&1 || true
                 systemctl restart "$svc_name" >/dev/null 2>&1 || true
@@ -602,7 +708,7 @@ EOF
 
     echo ""
     if [ "$EF_MODE" = "reverse" ]; then
-        echo "安装成功：edgeIP-forge 自建 CF 反代已启动（relay $EF_VERSION）"
+        echo "安装成功：EdgeForge 自建 CF 反代已启动（relay $EF_VERSION）"
         echo "  入口地址：本机公网 IP:$EF_LISTEN（监听端口 $EF_LISTEN，TCP）"
         echo "  目标 Cloudflare：$EF_TARGET:$EF_TARGET_PORT"
         echo "  查看信息：edgeIP-forge"
@@ -613,7 +719,7 @@ EOF
         echo "  SNI / Host 保持你的隧道域名不变，其余参数全部不变。"
         echo "  链路：手机 -> 本机入口 -> Cloudflare -> 隧道 -> 落地 VPS。"
     else
-        echo "安装成功：edgeIP-forge 中转已启动（relay $EF_VERSION）"
+        echo "安装成功：EdgeForge 中转已启动（relay $EF_VERSION）"
         echo "  入口地址：本机公网 IP:$EF_LISTEN（监听端口 $EF_LISTEN，模式：$EF_PROTOCOL）"
         echo "  转发目标：$EF_TARGET:$EF_TARGET_PORT"
         echo "  查看信息：edgeIP-forge"
@@ -625,6 +731,11 @@ EOF
         echo "  UDP 类节点（如 Hysteria2 / TUIC / MASQUE）要求 EF_PROTOCOL 含 udp（udp 或 both），"
         echo "  当前为 $EF_PROTOCOL。"
     fi
+    case $sandbox_mode in
+        systemd-dynamic) echo "  运行身份：systemd DynamicUser 低权沙箱（沙箱未真机验证）。" ;;
+        openrc-nobody)   echo "  运行身份：OpenRC nobody 低权 + setcap 绑低端口（未真机验证）。" ;;
+        openrc-root)     echo "  运行身份：OpenRC root（setcap 不可用已降级，无沙箱，见上警告）。" ;;
+    esac
     echo "  NAT 小鸡提醒：监听端口必须用商家映射给你的端口，"
     echo "  并确认商家面板 / 系统防火墙已放行 $EF_LISTEN（both 时 TCP 和 UDP 都要放行）。"
 }
@@ -633,7 +744,7 @@ case $ACTION in
     install)   do_install ;;
     uninstall) do_uninstall ;;
     info)      do_info ;;
-    version)   echo "edgeIP-forge relay $EF_VERSION" ;;
+    version)   echo "EdgeForge relay $EF_VERSION" ;;
     *)
         echo "错误：ACTION 不合法：$ACTION（只能是 install / uninstall / info / version）" >&2
         usage >&2

@@ -4,7 +4,7 @@ import Foundation
 /// 全部移植自 scripts/cf-best.py（权威逻辑），口径保持一致；
 /// 本文件不做任何网络 IO，可直接单测。
 enum CFScanData {
-    static let version = "0.1.4"
+    static let version = "0.1.5"
 
     /// Cloudflare 官方 IPv4 段（内置兜底；启动时尝试从官网更新，照抄脚本）
     static let builtinRanges = [
@@ -14,6 +14,28 @@ enum CFScanData {
         "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
     ]
     static let rangesURL = "https://www.cloudflare.com/ips-v4"
+
+    /// Cloudflare 官方 IPv6 段（内置兜底；开 IPv6 优选时尝试从官网
+    /// ips-v6 更新，2026-12-29 实抓官网核对共 7 段，照抄脚本）。
+    static let builtinRangesV6 = [
+        "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32",
+        "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29",
+        "2c0f:f248::/32",
+    ]
+    static let rangesURLV6 = "https://www.cloudflare.com/ips-v6"
+
+    /// IPv6 加扫封顶（脚本同口径）：组合数不超过 IPv4 组合预算的一半
+    /// （App 预算 240 → IPv6 ≤120 个组合），trace 候选不超过上限 1/3
+    /// （120 → 40），避免总耗时翻倍失控。
+    static func ipv6ComboCap(ipv4ComboBudget: Int) -> Int {
+        max(1, ipv4ComboBudget / 2)
+    }
+
+    static func ipv6TraceLimit(traceLimit: Int) -> Int {
+        max(1, (traceLimit + 2) / 3)
+    }
+
+    static func isIPv6(_ ip: String) -> Bool { ip.contains(":") }
 
     /// 地区定义：顺序即报告顺序，日本置顶。colo 为 CF 机房代码（照抄脚本）。
     struct Region: Identifiable, Equatable {
@@ -31,9 +53,15 @@ enum CFScanData {
         Region(key: "sg", name: "新加坡", colos: ["SIN"]),
         Region(key: "nl", name: "荷兰", colos: ["AMS"]),
         Region(key: "de", name: "德国", colos: ["FRA"]),
+        Region(key: "gb", name: "英国", colos: ["LHR", "MAN", "EDI"]),
+        Region(key: "fr", name: "法国", colos: ["CDG", "MRS", "LYS", "BOD"]),
         Region(key: "us", name: "美国", colos: ["LAX", "SJC", "SEA", "ORD", "DFW",
                                               "IAD", "ATL", "MIA", "EWR", "SFO",
                                               "PDX", "PHX", "DEN", "IAH", "BOS", "CLT"]),
+        Region(key: "ca", name: "加拿大", colos: ["YYZ", "YVR", "YUL", "YYC",
+                                                "YWG", "YHZ", "YXE", "YOW"]),
+        Region(key: "au", name: "澳大利亚", colos: ["SYD", "MEL", "BNE", "PER",
+                                                  "ADL", "CBR", "HBA"]),
     ]
 
     static let otherRegionName = "其它"
@@ -156,6 +184,176 @@ enum CFScanData {
         return ips
     }
 
+    // MARK: - IPv6 段解析与抽样
+
+    /// 一段 IPv6 CIDR：网络地址（高/低 64 位）+ 前缀长度。
+    struct IPv6Range: Equatable {
+        let networkHi: UInt64
+        let networkLo: UInt64
+        let prefix: Int
+    }
+
+    /// 解析 IPv6 地址文本为（高，低）64 位。支持 :: 压缩与末尾内嵌
+    /// IPv4；不支持 zone id（%eth0）。非法返回 nil。
+    static func parseIPv6(_ text: String) -> (hi: UInt64, lo: UInt64)? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, !trimmed.contains("%") else { return nil }
+        // :: 最多出现一次
+        let halves = trimmed.components(separatedBy: "::")
+        guard halves.count <= 2 else { return nil }
+
+        func parseGroups(_ part: String) -> [UInt16]? {
+            if part.isEmpty { return [] }
+            var groups: [UInt16] = []
+            let pieces = part.split(separator: ":", omittingEmptySubsequences: false)
+            for (index, piece) in pieces.enumerated() {
+                if piece.contains(".") {
+                    // 内嵌 IPv4 只能在最后，占两组
+                    guard index == pieces.count - 1,
+                          let v4 = parseIPv4(String(piece)) else { return nil }
+                    groups.append(UInt16(v4 >> 16))
+                    groups.append(UInt16(v4 & 0xFFFF))
+                } else {
+                    guard (1...4).contains(piece.count),
+                          piece.allSatisfy({ $0.isHexDigit }),
+                          let value = UInt16(piece, radix: 16) else { return nil }
+                    groups.append(value)
+                }
+            }
+            return groups
+        }
+
+        let groups: [UInt16]
+        if halves.count == 2 {
+            guard let head = parseGroups(halves[0]),
+                  let tail = parseGroups(halves[1]),
+                  head.count + tail.count < 8 else { return nil }
+            groups = head + Array(repeating: 0,
+                                  count: 8 - head.count - tail.count) + tail
+        } else {
+            guard let all = parseGroups(trimmed), all.count == 8 else { return nil }
+            groups = all
+        }
+        var hi: UInt64 = 0
+        var lo: UInt64 = 0
+        for index in 0..<4 { hi = (hi << 16) | UInt64(groups[index]) }
+        for index in 4..<8 { lo = (lo << 16) | UInt64(groups[index]) }
+        return (hi, lo)
+    }
+
+    /// IPv6 地址规范文本：小写、最长连续零组（≥2 组）压成 ::，
+    /// 与 Python ipaddress 的 str() 口径一致（脚本抽样结果同形态）。
+    static func ipv6String(hi: UInt64, lo: UInt64) -> String {
+        var groups: [UInt16] = []
+        for shift in stride(from: 48, through: 0, by: -16) {
+            groups.append(UInt16((hi >> UInt64(shift)) & 0xFFFF))
+        }
+        for shift in stride(from: 48, through: 0, by: -16) {
+            groups.append(UInt16((lo >> UInt64(shift)) & 0xFFFF))
+        }
+        // 找最长零组串（同长取最前）
+        var bestStart = -1
+        var bestLength = 0
+        var index = 0
+        while index < 8 {
+            if groups[index] == 0 {
+                var end = index
+                while end < 8 && groups[end] == 0 { end += 1 }
+                if end - index > bestLength {
+                    bestStart = index
+                    bestLength = end - index
+                }
+                index = end
+            } else {
+                index += 1
+            }
+        }
+        func hex(_ group: UInt16) -> String { String(group, radix: 16) }
+        guard bestLength >= 2 else {
+            return groups.map(hex).joined(separator: ":")
+        }
+        let head = groups[..<bestStart].map(hex).joined(separator: ":")
+        let tail = groups[(bestStart + bestLength)...].map(hex)
+            .joined(separator: ":")
+        return head + "::" + tail
+    }
+
+    /// 解析 "addr/n" IPv6 CIDR，主机位非零拒绝（与 IPv4 同口径）。
+    static func parseRangeV6(_ text: String) -> IPv6Range? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: "/")
+        guard parts.count == 2, let prefix = Int(parts[1]),
+              (0...128).contains(prefix),
+              let address = parseIPv6(String(parts[0])) else {
+            return nil
+        }
+        let hostMask = hostMaskV6(prefix: prefix)
+        guard address.hi & hostMask.hi == 0,
+              address.lo & hostMask.lo == 0 else { return nil }
+        return IPv6Range(networkHi: address.hi, networkLo: address.lo,
+                         prefix: prefix)
+    }
+
+    private static func hostMaskV6(prefix: Int) -> (hi: UInt64, lo: UInt64) {
+        let hostBits = 128 - prefix
+        if hostBits >= 128 { return (UInt64.max, UInt64.max) }
+        if hostBits >= 64 {
+            return (hostBits == 64 ? 0 : (UInt64(1) << UInt64(hostBits - 64)) - 1,
+                    UInt64.max)
+        }
+        if hostBits == 0 { return (0, 0) }
+        return (0, (UInt64(1) << UInt64(hostBits)) - 1)
+    }
+
+    /// 解析官网 ips-v6 文本：任一行非法整表作废，段数不足 3 作废
+    /// （官网现行 7 段）。返回 nil 表示用内置兜底。
+    static func parseRangesTextV6(_ text: String) -> [String]? {
+        var ranges: [String] = []
+        for line in text.split(whereSeparator: { $0.isNewline }) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { continue }
+            guard parseRangeV6(trimmed) != nil else { return nil }
+            ranges.append(trimmed)
+        }
+        return ranges.count >= 3 ? ranges : nil
+    }
+
+    /// IPv6 每段均匀抽样，总量约 total，去重（脚本 sample_ips 同口径）。
+    /// randomUInt64 注入便于单测；生产传系统随机。主机位全随机，
+    /// 与脚本在段内均匀抽地址一致。
+    static func sampleIPsV6(ranges: [String], total: Int,
+                            randomUInt64: () -> UInt64) -> [String] {
+        let nets = ranges.compactMap(parseRangeV6)
+        guard !nets.isEmpty, total > 0 else { return [] }
+        let per = max(1, total / nets.count)
+        var ips: [String] = []
+        var seen = Set<String>()
+        for net in nets {
+            let mask = hostMaskV6(prefix: net.prefix)
+            // 段内地址数小于 per 时以地址数为上限（小段防死循环）
+            let hostBits = 128 - net.prefix
+            let want = hostBits >= 31 ? per : min(per, 1 << hostBits)
+            var picked = 0
+            var guardCount = 0
+            while picked < want && guardCount < want * 20 {
+                guardCount += 1
+                let hi = net.networkHi | (randomUInt64() & mask.hi)
+                let lo = net.networkLo | (randomUInt64() & mask.lo)
+                let ip = ipv6String(hi: hi, lo: lo)
+                if seen.contains(ip) { continue }
+                seen.insert(ip)
+                ips.append(ip)
+                picked += 1
+            }
+        }
+        if ips.count > 1 {
+            for index in stride(from: ips.count - 1, through: 1, by: -1) {
+                let swapIndex = Int(randomUInt64() % UInt64(index + 1))
+                ips.swapAt(index, swapIndex)
+            }
+        }
+        return ips
+    }
+
     // MARK: - 结果行与排名
 
     struct ResultRow: Identifiable, Equatable {
@@ -165,8 +363,12 @@ enum CFScanData {
         let latencyMs: Double
         var speedMbps: Double?
 
-        var id: String { "\(ip):\(port)" }
-        var address: String { "\(ip):\(port)" }
+        var isIPv6: Bool { CFScanData.isIPv6(ip) }
+        /// 复制/报告用地址：IPv4 写 IP:端口，IPv6 写 [地址]:端口。
+        var address: String {
+            isIPv6 ? "[\(ip)]:\(port)" : "\(ip):\(port)"
+        }
+        var id: String { address }
         var regionKey: String { CFScanData.regionKey(forColo: colo) }
     }
 
@@ -206,7 +408,7 @@ enum CFScanData {
         return targets
     }
 
-    /// trace 候选分层抽样（v0.1.4）：只取延迟最低的一批时，落点往往全挤在
+    /// trace 候选分层抽样：只取延迟最低的一批时，落点往往全挤在
     /// 同一地区（真机实测多数地区无落点），稀有地区 IP 延迟稍高就被截掉。
     /// 改为按延迟排序后分低/中/高三层（各占候选的三分之一），按约 3:2:1
     /// 取样（limit=120 时即 60/40/20），层内等距抽取铺开延迟范围；
@@ -279,7 +481,8 @@ enum CFScanData {
 
     static func buildReport(results: [ResultRow], regionKeys: [String], keep: Int,
                             isp: String, domain: String, notes: [String],
-                            ports: [Int], now: Date) -> String {
+                            ports: [Int], now: Date,
+                            ipv6Enabled: Bool = false) -> String {
         var byRegion: [String: [ResultRow]] = [:]
         for row in results {
             byRegion[row.regionKey, default: []].append(row)
@@ -291,13 +494,20 @@ enum CFScanData {
         var out: [String] = []
         out.append("# Cloudflare 优选 IP 报告")
         out.append("")
-        out.append("- 脚本版本：edgeIP-forge cf-best \(version)（iOS App 内置移植）")
+        out.append("- 脚本版本：EdgeForge cf-best \(version)（iOS App 内置移植）")
         out.append("- 时间：\(formatter.string(from: now))")
         out.append("- 运营商标签：\(isp)")
         out.append("- 隧道域名：\(domain)")
+        if ipv6Enabled {
+            out.append("- 地址族：IPv4 + IPv6（加扫官方 IPv6 段，端口与 IPv4 "
+                       + "同套 CF HTTPS 端口；IPv6 行写 [地址]:端口，"
+                       + "需节点/客户端支持 IPv6）")
+        }
         if !ports.isEmpty {
             out.append("- 测速端口：\(ports.map(String.init).joined(separator: ","))"
-                       + "（一行一个 IP:端口、同一 IP 不同端口各占一行，落点分布按组合计数；"
+                       + "（一行一个 IP:端口"
+                       + (ipv6Enabled ? "，IPv6 行写 [地址]:端口" : "")
+                       + "、同一 IP 不同端口各占一行，落点分布按组合计数；"
                        + "节点行端口填测出的那个，SNI 不变）")
         }
         out.append("- 排名：按延迟 ms 从低到高，延迟相同下载速度高者靠前。")
@@ -372,7 +582,11 @@ enum CFScanData {
         }
 
         out.append("用法：节点行地址填优选 IP、端口填上表测出的端口（冒号后），"
-                   + "SNI/Host 保持 \(domain)。")
+                   + "SNI/Host 保持 \(domain)。"
+                   + (ipv6Enabled
+                      ? "IPv6 行是 [地址]:端口，地址填方括号内、端口填方括号后，"
+                        + "且节点/客户端须支持 IPv6。"
+                      : ""))
         out.append("")
         return out.joined(separator: "\n")
     }
@@ -433,7 +647,7 @@ enum CFScanData {
         var out: [String] = []
         out.append("# RackNerd 机房测速报告")
         out.append("")
-        out.append("- 脚本版本：edgeIP-forge cf-best \(version)（iOS App 内置移植）")
+        out.append("- 脚本版本：EdgeForge cf-best \(version)（iOS App 内置移植）")
         out.append("- 时间：\(formatter.string(from: now))")
         out.append("- 运营商标签：\(isp)")
         out.append("- 测试 IP 来源：RackNerd 官方 Looking Glass 公开信息，"
@@ -539,7 +753,7 @@ enum CFScanData {
         var out: [String] = []
         out.append("# DMIT 机房测速报告")
         out.append("")
-        out.append("- 脚本版本：edgeIP-forge cf-best \(version)（iOS App 内置移植）")
+        out.append("- 脚本版本：EdgeForge cf-best \(version)（iOS App 内置移植）")
         out.append("- 时间：\(formatter.string(from: now))")
         out.append("- 运营商标签：\(isp)")
         out.append("- 测试 IP 来源：lg.dmit.sh 公开信息，核实日期 2026-12-24")

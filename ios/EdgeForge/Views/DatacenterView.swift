@@ -231,7 +231,7 @@ struct DatacenterView: View {
         case rackNerd
     }
 
-    private let ispOptions = ["电信", "联通", "移动", "其它"]
+    private let ispOptions = ["电信", "联通", "移动"]
 
     var body: some View {
         NavigationStack {
@@ -251,6 +251,10 @@ struct DatacenterView: View {
                 rackNerdSection
             }
             .navigationTitle("机房测速")
+            .onAppear {
+                // 旧版存的「其它」已去掉，回退电信，避免 Picker 空选。
+                if !ispOptions.contains(isp) { isp = "电信" }
+            }
             .alert("检测到系统代理", isPresented: $showProxyAlert) {
                 Button("先去关代理", role: .cancel) {}
                 Button("仍然开始") {
@@ -263,14 +267,14 @@ struct DatacenterView: View {
             }
             .onChange(of: dmitEngine.report) { _, newReport in
                 guard !newReport.isEmpty, !dmitSavedToHistory else { return }
-                if historyStore.save(report: newReport,
+                if historyStore.save(report: newReport, category: .datacenter,
                                      prefix: "dmit-report") != nil {
                     dmitSavedToHistory = true
                 }
             }
             .onChange(of: rackNerdEngine.report) { _, newReport in
                 guard !newReport.isEmpty, !rackNerdSavedToHistory else { return }
-                if historyStore.save(report: newReport,
+                if historyStore.save(report: newReport, category: .datacenter,
                                      prefix: "racknerd-report") != nil {
                     rackNerdSavedToHistory = true
                 }

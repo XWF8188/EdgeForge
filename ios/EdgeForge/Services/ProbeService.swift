@@ -194,11 +194,17 @@ enum ProbeService {
     }
 
     private static func endpoint(ip: String, port: Int) -> NWEndpoint? {
-        guard let address = IPv4Address(ip),
-              let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else {
+        guard let nwPort = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else {
             return nil
         }
-        return .hostPort(host: .ipv4(address), port: nwPort)
+        if let address = IPv4Address(ip) {
+            return .hostPort(host: .ipv4(address), port: nwPort)
+        }
+        // IPv6 优选：直连 IPv6 地址，SNI/Host 仍用域名（httpsGet 内设置）
+        if let address = IPv6Address(ip) {
+            return .hostPort(host: .ipv6(address), port: nwPort)
+        }
+        return nil
     }
 
     // MARK: - 内部状态

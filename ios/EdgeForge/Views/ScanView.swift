@@ -8,6 +8,7 @@ struct ScanView: View {
 
     @AppStorage("scan.domain") private var domain = ""
     @AppStorage("scan.isp") private var isp = "电信"
+    @AppStorage("scan.ipv6") private var ipv6Enabled = false
     @State private var selectedPorts: Set<Int> = Set(CFScanData.httpsPorts)
     @State private var selectedRegions: Set<String> = Set(CFScanData.regions.map(\.key))
     @State private var keep = 3
@@ -17,8 +18,13 @@ struct ScanView: View {
     @State private var validationMessage: String?
     @State private var copiedText: String?
     @State private var savedToHistory = false
+    /// 结果折叠组展开状态覆盖（默认有落点展开、无落点折叠）
+    @State private var regionExpandedOverride: [String: Bool] = [:]
 
-    private let ispOptions = ["电信", "联通", "移动", "其它"]
+    private let ispOptions = ["电信", "联通", "移动"]
+    /// 胶囊已选色：与站点/App 图标同橙（#f26d00）
+    private static let chipOrange = Color(red: 242 / 255, green: 109 / 255,
+                                          blue: 0)
 
     var body: some View {
         NavigationStack {
@@ -33,17 +39,57 @@ struct ScanView: View {
                     }
                     Stepper("每地区保留 \(keep) 行", value: $keep, in: 1...10)
                     Toggle("下载测速（每组合约 2 MB）", isOn: $speedTestEnabled)
-                }
-
-                Section("端口（CF 官方 HTTPS 端口）") {
-                    ForEach(CFScanData.httpsPorts, id: \.self) { port in
-                        Toggle(String(port), isOn: binding(for: port, in: $selectedPorts))
+                    Toggle("IPv6 优选（默认关）", isOn: $ipv6Enabled)
+                    if ipv6Enabled {
+                        Text("在 IPv4 之外加扫 CF 官方 IPv6 段，端口与 IPv4 "
+                             + "同套（443/2053/2083/2087/2096/8443 中所选）；"
+                             + "抽样封顶、总耗时更长。IPv6 落点同样由运营商"
+                             + "路由决定，不承诺地区命中；结果写 [地址]:端口，"
+                             + "需节点/客户端支持 IPv6。新功能尚未真机验证。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
-                Section("地区") {
-                    ForEach(CFScanData.regions) { region in
-                        Toggle(region.name, isOn: binding(for: region.key, in: $selectedRegions))
+                Section("端口（CF 官方 HTTPS 端口，IPv6 同套）") {
+                    // 胶囊多选网格：六端口一行排开，不占长列表
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 64),
+                                                 spacing: 8)],
+                              spacing: 8) {
+                        ForEach(CFScanData.httpsPorts, id: \.self) { port in
+                            chip(String(port),
+                                 selected: selectedPorts.contains(port)) {
+                                toggle(port, in: $selectedPorts)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                Section {
+                    // 十二地区胶囊多选网格（约三行），不再逐行长列表下滑
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72),
+                                                 spacing: 8)],
+                              spacing: 8) {
+                        ForEach(CFScanData.regions) { region in
+                            chip(region.name,
+                                 selected: selectedRegions.contains(region.key)) {
+                                toggle(region.key, in: $selectedRegions)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                } header: {
+                    HStack {
+                        Text("地区（已选 \(selectedRegions.count)/\(CFScanData.regions.count)）")
+                        Spacer()
+                        Button(selectedRegions.count == CFScanData.regions.count
+                               ? "清空" : "全选") {
+                            selectedRegions =
+                                selectedRegions.count == CFScanData.regions.count
+                                ? [] : Set(CFScanData.regions.map(\.key))
+                        }
+                        .font(.footnote)
                     }
                 }
 
@@ -112,6 +158,10 @@ struct ScanView: View {
                 }
             }
             .navigationTitle("CF 多地区优选")
+            .onAppear {
+                // 旧版存的「其它」已去掉，回退电信，避免 Picker 空选。
+                if !ispOptions.contains(isp) { isp = "电信" }
+            }
             .alert("检测到系统代理", isPresented: $showProxyAlert) {
                 Button("先去关代理", role: .cancel) {}
                 Button("仍然开始") { startScan() }
@@ -122,7 +172,7 @@ struct ScanView: View {
             .onChange(of: engine.report) { _, newReport in
                 // 报告生成即自动存历史，避免切走丢失
                 guard !newReport.isEmpty, !savedToHistory else { return }
-                if historyStore.save(report: newReport) != nil {
+                if historyStore.save(report: newReport, category: .cfScan) != nil {
                     savedToHistory = true
                 }
             }
@@ -135,10 +185,12 @@ struct ScanView: View {
             Button {
                 let lines = displayedRows(config: config).map(\.address)
                 UIPasteboard.general.string = lines.joined(separator: "\n")
-                copiedText = "已复制 \(lines.count) 行 IP:端口"
+                copiedText = "已复制 \(lines.count) 行地址:端口"
+                    + (config.ipv6Enabled ? "（IPv6 为 [地址]:端口）" : "")
             } label: {
-                Label("复制全部结果（每地区前 \(config.keep) 行）",
-                      systemImage: "doc.on.doc")
+                Label("复制全部结果（每地区前 \(config.keep) 行"
+                  + (config.ipv6Enabled ? "，IPv6 为 [地址]:端口" : "") + "）",
+                  systemImage: "doc.on.doc")
             }
             if let copiedText {
                 Text(copiedText)
@@ -151,35 +203,74 @@ struct ScanView: View {
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("结果（点行复制 IP:端口）")
+            Text("结果（点行复制"
+                 + (config.ipv6Enabled ? "地址:端口，IPv6 为 [地址]:端口"
+                                       : "IP:端口") + "）")
         }
 
-        ForEach(CFScanData.regions.filter { config.regionKeys.contains($0.key) }) { region in
-            let rows = CFScanData.ranked(engine.results.filter { $0.regionKey == region.key },
-                                     keep: config.keep)
-            Section(region.name) {
-                if rows.isEmpty {
-                    Text("无落点：本次抽样没有 IP 落到\(region.name)"
-                         + "（任播落点由运营商路由决定，可换时段再测）")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(rows) { row in
-                        resultRow(row)
+        // 结果按地区折叠组：有落点地区默认展开、无落点默认折叠，
+        // 十二地区一屏扫完标题，点标题展开/收起
+        Section {
+            ForEach(resultGroups(config: config), id: \.key) { group in
+                DisclosureGroup(isExpanded: expandedBinding(for: group)) {
+                    if group.rows.isEmpty {
+                        Text("无落点：本次抽样没有 IP 落到\(group.name)"
+                             + "（任播落点由运营商路由决定，可换时段再测）")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(group.rows) { row in
+                            resultRow(row)
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text(group.name)
+                            .font(.headline)
+                        Spacer()
+                        Text(group.rows.isEmpty
+                             ? "无落点" : "\(group.count) 个组合")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
+        } header: {
+            Text("按地区查看（点地区展开/折叠）")
         }
+    }
 
-        let otherRows = CFScanData.ranked(engine.results.filter { $0.regionKey == "other" },
-                                      keep: config.keep)
-        if !otherRows.isEmpty {
-            Section("其它落点") {
-                ForEach(otherRows) { row in
-                    resultRow(row)
-                }
+    /// 结果折叠组：勾选地区（固定顺序）+ 有落点时的其它落点；
+    /// rows 为每地区前 keep 行，count 为落点组合总数。
+    private func resultGroups(config: ScanEngine.Config)
+        -> [(key: String, name: String, count: Int,
+             rows: [CFScanData.ResultRow])] {
+        var groups = CFScanData.regions
+            .filter { config.regionKeys.contains($0.key) }
+            .map { region -> (key: String, name: String, count: Int,
+                              rows: [CFScanData.ResultRow]) in
+                let all = engine.results.filter { $0.regionKey == region.key }
+                return (key: region.key, name: region.name, count: all.count,
+                        rows: CFScanData.ranked(all, keep: config.keep))
             }
+        let other = engine.results.filter { $0.regionKey == "other" }
+        if !other.isEmpty {
+            groups.append((key: "other", name: "其它落点",
+                           count: other.count,
+                           rows: CFScanData.ranked(other, keep: config.keep)))
         }
+        return groups
+    }
+
+    /// 折叠状态：默认有落点展开、无落点折叠，用户点过后以用户选择为准。
+    private func expandedBinding(
+        for group: (key: String, name: String, count: Int,
+                    rows: [CFScanData.ResultRow])
+    ) -> Binding<Bool> {
+        Binding(
+            get: { regionExpandedOverride[group.key] ?? (group.count > 0) },
+            set: { regionExpandedOverride[group.key] = $0 }
+        )
     }
 
     private func resultRow(_ row: CFScanData.ResultRow) -> some View {
@@ -192,7 +283,8 @@ struct ScanView: View {
                     Text(row.address)
                         .font(.body.monospaced())
                         .foregroundStyle(.primary)
-                    Text("\(row.colo) · \(CFScanData.regionName(forKey: row.regionKey))")
+                    Text("\(row.colo) · \(CFScanData.regionName(forKey: row.regionKey))"
+                         + (row.isIPv6 ? " · IPv6" : ""))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -220,17 +312,30 @@ struct ScanView: View {
         return rows
     }
 
-    private func binding<T: Hashable>(for value: T, in set: Binding<Set<T>>) -> Binding<Bool> {
-        Binding(
-            get: { set.wrappedValue.contains(value) },
-            set: { isOn in
-                if isOn {
-                    set.wrappedValue.insert(value)
-                } else {
-                    set.wrappedValue.remove(value)
-                }
-            }
-        )
+    /// 胶囊多选按钮：选中实心、未选中描边，点按切换。
+    private func chip(_ title: String, selected: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .background(selected ? Self.chipOrange
+                                     : Color.secondary.opacity(0.12),
+                            in: Capsule())
+                .foregroundStyle(selected ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func toggle<T: Hashable>(_ value: T, in set: Binding<Set<T>>) {
+        if set.wrappedValue.contains(value) {
+            set.wrappedValue.remove(value)
+        } else {
+            set.wrappedValue.insert(value)
+        }
     }
 
     private func startTapped() {
@@ -271,13 +376,15 @@ struct ScanView: View {
     private func startScan() {
         savedToHistory = false
         copiedText = nil
+        regionExpandedOverride = [:]
         engine.start(config: ScanEngine.Config(
             domain: domain.trimmingCharacters(in: .whitespaces).lowercased(),
             isp: isp,
             ports: CFScanData.normalizePorts(Array(selectedPorts)),
             regionKeys: CFScanData.regions.map(\.key).filter { selectedRegions.contains($0) },
             keep: keep,
-            speedTestEnabled: speedTestEnabled
+            speedTestEnabled: speedTestEnabled,
+            ipv6Enabled: ipv6Enabled
         ))
     }
 }

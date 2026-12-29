@@ -25,6 +25,16 @@ class TestColoRegion(unittest.TestCase):
         self.assertEqual(cf.colo_region("AMS"), "nl")
         self.assertEqual(cf.colo_region("FRA"), "de")
         self.assertEqual(cf.colo_region("LAX"), "us")
+        # 新增四地区（十二地区）
+        self.assertEqual(cf.colo_region("LHR"), "gb")
+        self.assertEqual(cf.colo_region("MAN"), "gb")
+        self.assertEqual(cf.colo_region("CDG"), "fr")
+        self.assertEqual(cf.colo_region("MRS"), "fr")
+        self.assertEqual(cf.colo_region("YYZ"), "ca")
+        self.assertEqual(cf.colo_region("YVR"), "ca")
+        self.assertEqual(cf.colo_region("SYD"), "au")
+        self.assertEqual(cf.colo_region("MEL"), "au")
+        self.assertEqual(len(cf.REGIONS), 12)
 
     def test_unknown(self):
         self.assertEqual(cf.colo_region("BKK"), "other")
@@ -215,10 +225,10 @@ class TestPorts(unittest.TestCase):
              ("2.2.2.2", 443), ("2.2.2.2", 8443)])
 
     def test_args_defaults_short_command(self):
-        # 最短命令只填 --domain：电信 / 八地区全开 / keep 3 / 六端口全测
+        # 最短命令只填 --domain：电信 / 十二地区全开 / keep 3 / 六端口全测
         a = cf.parse_args(["--domain", "t.example.com"])
         self.assertEqual(a.isp, "电信")
-        self.assertEqual(a.regions, ["jp", "kr", "hk", "tw", "sg", "nl", "de", "us"])
+        self.assertEqual(a.regions, ["jp", "kr", "hk", "tw", "sg", "nl", "de", "gb", "fr", "us", "ca", "au"])
         self.assertEqual(a.keep, 3)
         self.assertEqual(a.ports, cf.CF_HTTPS_PORTS)
         self.assertEqual(a.sample, 600)
@@ -229,6 +239,15 @@ class TestPorts(unittest.TestCase):
         self.assertEqual(a.regions, ["jp", "hk"])
         self.assertEqual(a.keep, 5)
         self.assertEqual(a.ports, [443])
+
+    def test_args_isp_other_rejected(self):
+        # 运营商标签只有电信/联通/移动，「其它/other」明确报错不回退
+        for bad in ("other", "其它", "其他", "广电"):
+            with self.assertRaises(SystemExit):
+                cf.parse_args(["--domain", "t.example.com", "--isp", bad])
+        self.assertEqual(cf.normalize_isp("mobile"), "移动")
+        with self.assertRaises(ValueError):
+            cf.normalize_isp("other")
 
     def test_args_ports(self):
         a = cf.parse_args(["--domain", "t.example.com", "--ports", "443"])
@@ -584,7 +603,7 @@ class TestDMIT(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_is_0_1_2(self):
-        self.assertEqual(cf.__version__, "0.1.4")
+        self.assertEqual(cf.__version__, "0.1.5")
 
     def test_version_flag(self):
         import contextlib
@@ -644,6 +663,86 @@ class TestReportOutputPath(unittest.TestCase):
                 self.assertFalse(os.path.exists("cf-best-reports"))
             finally:
                 os.chdir(old)
+
+
+class TestIPv6(unittest.TestCase):
+    """--ipv6 默认关；开时加扫官方 IPv6 段，抽样/trace 封顶，
+    结果 [地址]:端口，端口与 IPv4 同套。"""
+
+    def test_args_default_off_and_flag(self):
+        a = cf.parse_args(["--domain", "t.example.com"])
+        self.assertFalse(a.ipv6)
+        a = cf.parse_args(["--domain", "t.example.com", "--ipv6"])
+        self.assertTrue(a.ipv6)
+        self.assertEqual(a.ports, cf.CF_HTTPS_PORTS)  # 同套六端口
+        # 机房测速模式不接受 --ipv6，不静默忽略
+        for mode in ("--dmit", "--racknerd"):
+            with self.assertRaises(SystemExit):
+                cf.parse_args([mode, "--ipv6"])
+
+    def test_builtin_ranges_v6_valid(self):
+        import ipaddress
+        self.assertEqual(len(cf.BUILTIN_CF_RANGES_V6), 7)
+        for text in cf.BUILTIN_CF_RANGES_V6:
+            self.assertEqual(ipaddress.ip_network(text).version, 6, text)
+        self.assertEqual(cf.CF_RANGES_V6_URL,
+                         "https://www.cloudflare.com/ips-v6")
+
+    def test_sample_caps(self):
+        # 抽样封顶：IPv4 抽样一半、绝对上限 300
+        self.assertEqual(cf.ipv6_sample_total(600), 300)
+        self.assertEqual(cf.ipv6_sample_total(240), 120)
+        self.assertEqual(cf.ipv6_sample_total(40), 20)   # 手机六端口下调后
+        self.assertEqual(cf.ipv6_sample_total(10000), 300)
+        # trace 封顶：上限 1/3
+        self.assertEqual(cf.ipv6_trace_limit(120), 40)
+        self.assertEqual(cf.ipv6_trace_limit(60), 20)
+
+    def test_sample_ips_v6_in_ranges_and_unique(self):
+        import ipaddress
+        ips = cf.sample_ips(cf.BUILTIN_CF_RANGES_V6,
+                            cf.ipv6_sample_total(600), random.Random(7))
+        self.assertEqual(len(ips), len(set(ips)))
+        self.assertGreaterEqual(len(ips), 290)
+        nets = [ipaddress.ip_network(r) for r in cf.BUILTIN_CF_RANGES_V6]
+        for ip in ips:
+            addr = ipaddress.ip_address(ip)
+            self.assertEqual(addr.version, 6, ip)
+            self.assertTrue(any(addr in net for net in nets), ip)
+
+    def test_row_addr_brackets_ipv6(self):
+        self.assertEqual(
+            cf.row_addr({"ip": "2606:4700::6810:1", "port": 8443}),
+            "[2606:4700::6810:1]:8443")
+        self.assertEqual(
+            cf.row_addr({"ip": "104.16.1.2", "port": 8443}),
+            "104.16.1.2:8443")
+        self.assertTrue(cf.is_ipv6("2606:4700::1"))
+        self.assertFalse(cf.is_ipv6("104.16.1.2"))
+
+    def test_report_ipv6_mixed_grouping(self):
+        rows = [
+            {"ip": "104.16.1.2", "port": 443, "colo": "NRT",
+             "latency_ms": 50, "speed_mbps": 80},
+            {"ip": "2606:4700::6810:1", "port": 8443, "colo": "NRT",
+             "latency_ms": 42, "speed_mbps": 90},
+            {"ip": "2405:b500::1", "port": 443, "colo": "HKG",
+             "latency_ms": 60, "speed_mbps": None},
+        ]
+        md = cf.build_report(rows, ["jp", "hk"], 3, "电信",
+                             "tunnel.example.com", ports=[443, 8443],
+                             ipv6=True)
+        self.assertIn("地址族：IPv4 + IPv6", md)
+        self.assertIn("同套 CF HTTPS 端口", md)
+        # 同地区混合排名：IPv6 行方括号格式且按延迟排第一
+        self.assertIn("| 1 | [2606:4700::6810:1]:8443 | NRT | 42 | 90.0 |", md)
+        self.assertIn("| 2 | 104.16.1.2:443 | NRT | 50 | 80.0 |", md)
+        self.assertIn("[2405:b500::1]:443", md)
+        self.assertIn("需节点/客户端支持 IPv6", md)
+        # 关时报告不带 IPv6 口径，与旧行为一致
+        md_off = cf.build_report(rows[:1], ["jp"], 3, "电信",
+                                 "tunnel.example.com", ports=[443])
+        self.assertNotIn("IPv6", md_off)
 
 
 class TestDocsCopiesInSync(unittest.TestCase):

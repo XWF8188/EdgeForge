@@ -2,7 +2,9 @@ import Foundation
 
 /// CF 优选扫描引擎：移植 cf-best.py run_cf_scan 的流程与手机版参数
 /// （抽样约 240 个组合、trace 分层抽样上限 120、并发 24、测速每组合 2MB、
-/// 测速并发 4）。trace 上限 60→120 且改分层取样（v0.1.4）：只测延迟最低
+/// 测速并发 4）。开 IPv6 优选（默认关）时加扫官方 IPv6 段：组合封顶
+/// IPv4 预算一半（≤120）、trace 候选封顶上限 1/3（≤40），端口与 IPv4
+/// 同套六个 CF HTTPS 端口，总耗时不翻倍。trace 上限 60→120 且改分层取样：只测延迟最低
 /// 的一批落点全挤同一地区，稀有地区命中率低；分层后 trace 阶段连接数
 /// 约翻倍，但每连接只是一次轻量 HTTPS GET、并发不变（24）、可随时取消，
 /// 时长/耗电增量主要在这一阶段，换覆盖率。
@@ -16,6 +18,7 @@ final class ScanEngine: ObservableObject {
         var regionKeys: [String]
         var keep: Int
         var speedTestEnabled: Bool
+        var ipv6Enabled: Bool = false
     }
 
     @Published private(set) var isRunning = false
@@ -64,9 +67,19 @@ final class ScanEngine: ObservableObject {
         }
         var collectedNotes: [String] = []
 
-        // 1) IP 段：官网更新，失败用内置兜底（脚本 fetch_cf_ranges）
+        // 1) IP 段：官网更新，失败用内置兜底（脚本 fetch_cf_ranges）；
+        // 开 IPv6 时 IPv6 段并行更新
         phaseText = "更新 Cloudflare IP 段…"
-        let (ranges, rangeSource) = await Self.fetchRanges()
+        async let rangesTask = Self.fetchRanges()
+        let rangesV6: [String]
+        let rangeSourceV6: String
+        if config.ipv6Enabled {
+            (rangesV6, rangeSourceV6) = await Self.fetchRangesV6()
+        } else {
+            rangesV6 = CFScanData.builtinRangesV6
+            rangeSourceV6 = "未开启"
+        }
+        let (ranges, rangeSource) = await rangesTask
         if Task.isCancelled { phaseText = "已取消"; return }
 
         // 手机版多端口抽样下调（脚本 parse_args 口径）：组合总数约 240 不变，防发热
@@ -81,11 +94,32 @@ final class ScanEngine: ObservableObject {
         let ips = CFScanData.sampleIPs(ranges: ranges, total: sample) { bound in
             UInt32.random(in: 0..<bound)
         }
-        let combos: [(ip: String, port: Int)] = ips.flatMap { ip in
+        // IPv6 加扫封顶：组合数 ≤ IPv4 预算一半（120），按端口数折 IP 数
+        var ipsV6: [String] = []
+        if config.ipv6Enabled {
+            let comboCap = CFScanData.ipv6ComboCap(ipv4ComboBudget: Self.sampleTotal)
+            let ipTotal = max(1, (comboCap + config.ports.count - 1)
+                              / config.ports.count)
+            ipsV6 = CFScanData.sampleIPsV6(ranges: rangesV6, total: ipTotal) {
+                UInt64.random(in: UInt64.min...UInt64.max)
+            }
+            collectedNotes.append("已开启 IPv6 优选：在 IPv4 之外加扫 CF 官方 "
+                                  + "IPv6 段，端口与 IPv4 同套（443/2053/2083/"
+                                  + "2087/2096/8443 中所选），抽样与 trace 候选"
+                                  + "均封顶、总耗时比只测 IPv4 更长；IPv6 落点"
+                                  + "同样由运营商路由决定，不承诺地区命中；"
+                                  + "IPv6 结果写 [地址]:端口，需节点/客户端"
+                                  + "支持 IPv6 才能用。")
+        }
+        let combos: [(ip: String, port: Int)] = (ips + ipsV6).flatMap { ip in
             config.ports.map { (ip: ip, port: $0) }
         }
-        phaseText = "IP 段 \(ranges.count) 段（\(rangeSource)），抽样 \(ips.count) 个 IP × "
-            + "\(config.ports.count) 个端口 = \(combos.count) 个组合，测 TCP 延迟…"
+        phaseText = "IPv4 段 \(ranges.count) 段（\(rangeSource)）"
+            + (config.ipv6Enabled
+               ? "、IPv6 段 \(rangesV6.count) 段（\(rangeSourceV6)）" : "")
+            + "，抽样 \(ips.count) 个 IPv4"
+            + (config.ipv6Enabled ? " + \(ipsV6.count) 个 IPv6" : "")
+            + " × \(config.ports.count) 个端口 = \(combos.count) 个组合，测 TCP 延迟…"
         progressDone = 0
         progressTotal = combos.count
 
@@ -97,9 +131,12 @@ final class ScanEngine: ObservableObject {
         }
         if Task.isCancelled { phaseText = "已取消"; return }
         var latencyByCombo: [String: Double] = [:]
+        var comboByKey: [String: (ip: String, port: Int)] = [:]
         for (combo, latency) in zip(combos, latencies) {
             if let latency {
-                latencyByCombo["\(combo.ip):\(combo.port)"] = latency
+                let key = Self.comboKey(ip: combo.ip, port: combo.port)
+                latencyByCombo[key] = latency
+                comboByKey[key] = combo
             }
         }
         guard !latencyByCombo.isEmpty else {
@@ -110,16 +147,43 @@ final class ScanEngine: ObservableObject {
             phaseText = "测速失败"
             return
         }
+        if config.ipv6Enabled {
+            let v6Passed = latencyByCombo.keys.filter {
+                comboByKey[$0].map { CFScanData.isIPv6($0.ip) } ?? false
+            }.count
+            if v6Passed == 0 {
+                collectedNotes.append("IPv6 组合延迟初筛全部失败"
+                                      + "（当前网络可能无 IPv6 出口），"
+                                      + "本次结果仅 IPv4。")
+            } else if v6Passed == latencyByCombo.count {
+                collectedNotes.append("IPv4 组合延迟初筛全部失败，"
+                                      + "本次结果仅 IPv6。")
+            }
+        }
 
         // 3) 分层抽样一批查落点 colo（低/中/高延迟层约 3:2:1，
-        // 避免全是同一落点、提高稀有地区命中率）
-        let candidateKeys = CFScanData.stratifiedTraceCandidates(
-            candidates: latencyByCombo.map { (key: $0.key, latencyMs: $0.value) },
+        // 避免全是同一落点、提高稀有地区命中率）；开 IPv6 时两族
+        // 分别分层取额（IPv6 ≤40），保证 IPv6 候选不被挤掉
+        let v4Candidates = latencyByCombo.filter {
+            !(comboByKey[$0.key].map { CFScanData.isIPv6($0.ip) } ?? false)
+        }
+        let v6Candidates = latencyByCombo.filter {
+            comboByKey[$0.key].map { CFScanData.isIPv6($0.ip) } ?? false
+        }
+        var candidateKeys = CFScanData.stratifiedTraceCandidates(
+            candidates: v4Candidates.map { (key: $0.key, latencyMs: $0.value) },
             limit: Self.traceLimit)
+        if config.ipv6Enabled {
+            candidateKeys += CFScanData.stratifiedTraceCandidates(
+                candidates: v6Candidates.map {
+                    (key: $0.key, latencyMs: $0.value)
+                },
+                limit: CFScanData.ipv6TraceLimit(traceLimit: Self.traceLimit))
+        }
         let candidates: [(ip: String, port: Int, latency: Double)] =
-            candidateKeys.map { key in
-                let parts = key.split(separator: ":")
-                return (ip: String(parts[0]), port: Int(parts[1]) ?? 443,
+            candidateKeys.compactMap { key in
+                guard let combo = comboByKey[key] else { return nil }
+                return (ip: combo.ip, port: combo.port,
                         latency: latencyByCombo[key] ?? 0)
             }
         phaseText = "延迟初筛通过 \(latencyByCombo.count)/\(combos.count)，"
@@ -156,7 +220,7 @@ final class ScanEngine: ObservableObject {
         }
 
         var rows: [CFScanData.ResultRow] = candidates.compactMap { candidate in
-            guard let colo = coloByCombo["\(candidate.ip):\(candidate.port)"] else {
+            guard let colo = coloByCombo[Self.comboKey(ip: candidate.ip, port: candidate.port)] else {
                 return nil
             }
             return CFScanData.ResultRow(ip: candidate.ip, port: candidate.port, colo: colo,
@@ -201,25 +265,47 @@ final class ScanEngine: ObservableObject {
         report = CFScanData.buildReport(results: rows, regionKeys: config.regionKeys,
                                     keep: config.keep, isp: config.isp,
                                     domain: config.domain, notes: collectedNotes,
-                                    ports: config.ports, now: Date())
+                                    ports: config.ports, now: Date(),
+                                    ipv6Enabled: config.ipv6Enabled)
         phaseText = "完成：确认落点 \(rows.count) 个组合"
         progressDone = progressTotal
     }
 
     // MARK: - 内部
 
+    /// 组合唯一键：与结果行 address 同格式（IPv6 方括号），
+    /// 避免 IPv6 地址里的冒号让键解析歧义。
+    static func comboKey(ip: String, port: Int) -> String {
+        CFScanData.isIPv6(ip) ? "[\(ip)]:\(port)" : "\(ip):\(port)"
+    }
+
     private static func fetchRanges() async -> (ranges: [String], source: String) {
-        guard let url = URL(string: CFScanData.rangesURL) else {
-            return (CFScanData.builtinRanges, "内置列表")
+        await fetchRanges(url: CFScanData.rangesURL,
+                          builtin: CFScanData.builtinRanges,
+                          parse: CFScanData.parseRangesText)
+    }
+
+    private static func fetchRangesV6() async -> (ranges: [String], source: String) {
+        await fetchRanges(url: CFScanData.rangesURLV6,
+                          builtin: CFScanData.builtinRangesV6,
+                          parse: CFScanData.parseRangesTextV6)
+    }
+
+    private static func fetchRanges(
+        url urlText: String, builtin: [String],
+        parse: (String) -> [String]?
+    ) async -> (ranges: [String], source: String) {
+        guard let url = URL(string: urlText) else {
+            return (builtin, "内置列表")
         }
         var request = URLRequest(url: url, timeoutInterval: 5)
         request.setValue("cf-best/\(CFScanData.version)", forHTTPHeaderField: "User-Agent")
         if let (data, _) = try? await URLSession.shared.data(for: request),
            let text = String(data: data, encoding: .utf8),
-           let ranges = CFScanData.parseRangesText(text) {
+           let ranges = parse(text) {
             return (ranges, "官网实时更新")
         }
-        return (CFScanData.builtinRanges, "内置列表（官网更新失败）")
+        return (builtin, "内置列表（官网更新失败）")
     }
 
     private static func traceAll(
@@ -233,7 +319,7 @@ final class ScanEngine: ObservableObject {
         var map: [String: String] = [:]
         for (candidate, colo) in zip(candidates, colos) {
             if let colo {
-                map["\(candidate.ip):\(candidate.port)"] = colo
+                map[comboKey(ip: candidate.ip, port: candidate.port)] = colo
             }
         }
         return map

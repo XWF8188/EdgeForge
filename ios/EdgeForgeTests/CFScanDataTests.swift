@@ -16,6 +16,19 @@ final class CFScanDataTests: XCTestCase {
         XCTAssertEqual(CFScanData.regionKey(forColo: "AMS"), "nl")
         XCTAssertEqual(CFScanData.regionKey(forColo: "FRA"), "de")
         XCTAssertEqual(CFScanData.regionKey(forColo: "LAX"), "us")
+        // 新增四地区（共十二地区）
+        XCTAssertEqual(CFScanData.regionKey(forColo: "LHR"), "gb")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "MAN"), "gb")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "CDG"), "fr")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "MRS"), "fr")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "YYZ"), "ca")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "YVR"), "ca")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "SYD"), "au")
+        XCTAssertEqual(CFScanData.regionKey(forColo: "MEL"), "au")
+        XCTAssertEqual(CFScanData.regions.count, 12)
+        XCTAssertEqual(CFScanData.regions.map(\.key),
+                       ["jp", "kr", "hk", "tw", "sg", "nl", "de",
+                        "gb", "fr", "us", "ca", "au"])
         XCTAssertEqual(CFScanData.regionKey(forColo: "BKK"), "other")
         XCTAssertEqual(CFScanData.regionKey(forColo: ""), "other")
     }
@@ -143,6 +156,132 @@ final class CFScanDataTests: XCTestCase {
         XCTAssertTrue(report.contains("## 其它落点"))
         XCTAssertTrue(report.contains("注意：测试注意"))
         XCTAssertTrue(report.contains("SNI/Host 保持 tunnel.example.com"))
+    }
+
+    // MARK: - IPv6 优选（默认关）
+
+    func testParseIPv6() {
+        let parsed = CFScanData.parseIPv6("2606:4700::6810:1")
+        XCTAssertEqual(parsed?.hi, 0x2606_4700_0000_0000)
+        XCTAssertEqual(parsed?.lo, 0x0000_0000_6810_0001)
+        XCTAssertEqual(CFScanData.parseIPv6("::1")?.lo, 1)
+        XCTAssertEqual(CFScanData.parseIPv6("::")?.hi, 0)
+        XCTAssertEqual(CFScanData.parseIPv6("::ffff:104.16.1.2")?.lo,
+                       0x0000_ffff_6810_0102)
+        XCTAssertNil(CFScanData.parseIPv6("2606:4700:::1"))
+        XCTAssertNil(CFScanData.parseIPv6("2606:4700::1::2"))
+        XCTAssertNil(CFScanData.parseIPv6("12345::1"))
+        XCTAssertNil(CFScanData.parseIPv6("2606:4700:1:2:3:4:5"))  // 组数不足
+        XCTAssertNil(CFScanData.parseIPv6("fe80::1%en0"))          // zone 不支持
+        XCTAssertNil(CFScanData.parseIPv6("104.16.1.2"))
+    }
+
+    func testIPv6StringCanonical() {
+        // 与 Python ipaddress str() 同口径：最长零组串压缩、单零组不压
+        XCTAssertEqual(CFScanData.ipv6String(hi: 0x2606_4700_0000_0000,
+                                             lo: 0x0000_0000_6810_0001),
+                       "2606:4700::6810:1")
+        XCTAssertEqual(CFScanData.ipv6String(hi: 0, lo: 1), "::1")
+        XCTAssertEqual(CFScanData.ipv6String(hi: 0, lo: 0), "::")
+        XCTAssertEqual(
+            CFScanData.ipv6String(hi: 0x2400_cb00_0001_0000,
+                                  lo: 0x0002_0003_0004_0005),
+            "2400:cb00:1:0:2:3:4:5")
+        // 往返一致
+        for text in CFScanData.builtinRangesV6 {
+            let range = CFScanData.parseRangeV6(text)
+            XCTAssertNotNil(range, text)
+            if let range {
+                XCTAssertEqual(
+                    CFScanData.ipv6String(hi: range.networkHi,
+                                          lo: range.networkLo)
+                        + "/\(range.prefix)",
+                    text)
+            }
+        }
+    }
+
+    func testParseRangeV6AndRangesText() {
+        XCTAssertEqual(CFScanData.builtinRangesV6.count, 7)
+        XCTAssertEqual(CFScanData.parseRangeV6("2a06:98c0::/29")?.prefix, 29)
+        XCTAssertNil(CFScanData.parseRangeV6("2606:4700::1/32"))  // 主机位非零
+        XCTAssertNil(CFScanData.parseRangeV6("2606:4700::/129"))
+        XCTAssertNil(CFScanData.parseRangeV6("104.16.0.0/13"))
+        let good = CFScanData.builtinRangesV6.joined(separator: "\n") + "\n"
+        XCTAssertEqual(CFScanData.parseRangesTextV6(good)?.count, 7)
+        XCTAssertNil(CFScanData.parseRangesTextV6(good + "bogus\n"))
+        XCTAssertNil(CFScanData.parseRangesTextV6("2606:4700::/32\n"))
+    }
+
+    func testSampleIPsV6() {
+        var counter: UInt64 = 0
+        let ips = CFScanData.sampleIPsV6(ranges: CFScanData.builtinRangesV6,
+                                         total: 140) {
+            defer { counter += 1 }
+            return counter &* 0x9E37_79B9_7F4A_7C15
+        }
+        // 每段 140/7=20 个，共 140 个且去重，全部落在官方段内
+        XCTAssertEqual(ips.count, 140)
+        XCTAssertEqual(Set(ips).count, ips.count)
+        let nets = CFScanData.builtinRangesV6.compactMap(CFScanData.parseRangeV6)
+        for ip in ips {
+            let parsed = CFScanData.parseIPv6(ip)
+            XCTAssertNotNil(parsed, ip)
+            guard let parsed else { continue }
+            let inside = nets.contains { net in
+                let hostBits = 128 - net.prefix
+                if hostBits >= 64 {
+                    let shift = UInt64(hostBits - 64)
+                    return (parsed.hi >> shift) == (net.networkHi >> shift)
+                }
+                return parsed.hi == net.networkHi
+                    && (parsed.lo >> UInt64(hostBits))
+                        == (net.networkLo >> UInt64(hostBits))
+            }
+            XCTAssertTrue(inside, ip)
+        }
+    }
+
+    func testIPv6CapsAndAddressFormat() {
+        // 封顶口径与脚本一致：组合 ≤ IPv4 预算一半、trace ≤ 上限 1/3
+        XCTAssertEqual(CFScanData.ipv6ComboCap(ipv4ComboBudget: 240), 120)
+        XCTAssertEqual(CFScanData.ipv6TraceLimit(traceLimit: 120), 40)
+        XCTAssertEqual(CFScanData.ipv6TraceLimit(traceLimit: 60), 20)
+        // 复制格式：IPv6 方括号、IPv4 原样；端口同套六个
+        let v6 = row("2606:4700::6810:1", 8443, latency: 42)
+        XCTAssertTrue(v6.isIPv6)
+        XCTAssertEqual(v6.address, "[2606:4700::6810:1]:8443")
+        XCTAssertEqual(v6.id, v6.address)
+        let v4 = row("104.16.1.2", 8443, latency: 50)
+        XCTAssertFalse(v4.isIPv6)
+        XCTAssertEqual(v4.address, "104.16.1.2:8443")
+        XCTAssertEqual(CFScanData.httpsPorts,
+                       [443, 2053, 2083, 2087, 2096, 8443])
+    }
+
+    func testBuildReportIPv6Mixed() {
+        let rows = [
+            row("104.16.1.2", colo: "NRT", latency: 50, speed: 80),
+            row("2606:4700::6810:1", 8443, colo: "NRT",
+                latency: 42, speed: 90),
+        ]
+        let report = CFScanData.buildReport(
+            results: rows, regionKeys: ["jp"], keep: 3, isp: "电信",
+            domain: "tunnel.example.com", notes: [], ports: [443, 8443],
+            now: Date(timeIntervalSince1970: 0), ipv6Enabled: true)
+        XCTAssertTrue(report.contains("地址族：IPv4 + IPv6"))
+        XCTAssertTrue(report.contains("同套 CF HTTPS 端口"))
+        // 同地区混合排名，IPv6 行方括号格式排第一
+        XCTAssertTrue(report.contains(
+            "| 1 | [2606:4700::6810:1]:8443 | NRT | 42 | 90.0 |"))
+        XCTAssertTrue(report.contains("| 2 | 104.16.1.2:443 | NRT | 50 | 80.0 |"))
+        XCTAssertTrue(report.contains("需节点/客户端支持 IPv6"))
+        // 关时报告不带 IPv6 口径，与旧行为一致
+        let reportOff = CFScanData.buildReport(
+            results: [rows[0]], regionKeys: ["jp"], keep: 3, isp: "电信",
+            domain: "tunnel.example.com", notes: [], ports: [443],
+            now: Date(timeIntervalSince1970: 0))
+        XCTAssertFalse(reportOff.contains("IPv6"))
     }
 
     // MARK: - RackNerd

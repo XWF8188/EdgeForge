@@ -265,7 +265,7 @@
     .btn,.region{transition:none}.btn:hover{transform:none}
   }
 
-  /* ===== v0.1.4 轻量系统风（与 App 同风格：橙色强调 #f26d00 系、圆角卡片、系统字体） ===== */
+  /* ===== v0.1.5 轻量系统风（与 App 同风格：橙色强调 #f26d00 系、圆角卡片、系统字体） ===== */
   body::before{background:radial-gradient(720px 320px at 82% -80px,var(--glow),transparent 70%)}
   .brand-icon{width:32px;height:32px;border-radius:8px;flex:none;display:block}
   .theme-switch{border-radius:999px}
@@ -371,14 +371,14 @@
     <h1>优选 IP 测速，<em>按地区</em>排名</h1>
     <p class="tagline">先下 iOS App「EdgeForge」在手机上测，或填参数复制命令在电脑上跑：CF 优选、DMIT + RackNerd 机房测速、中转 / 自建反代。</p>
     <div class="stats">
-      <div><strong>8</strong><span>优选地区</span></div>
+      <div><strong>12</strong><span>优选地区</span></div>
       <div><strong>DMIT + RackNerd</strong><span>机房测速双分组</span></div>
       <div><strong>电信 / 联通 / 移动</strong><span>分开测分开用</span></div>
       <div class="stats-note">本地运行 · 不上传参数<br>SSH 密码不进命令</div>
     </div>
   </div>
   <nav class="entry-grid" aria-label="主要入口">
-    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.4</strong><span>iOS App（最低 iOS 26），CF 优选、DMIT + RackNerd 双分组测速、中转部署都在手机里。</span></a>
+    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.5</strong><span>iOS App（最低 iOS 26），CF 优选、DMIT + RackNerd 双分组测速、中转部署都在手机里。</span></a>
     <a class="entry-card" href="#module-cf"><span class="entry-no">02 · CF 优选</span><strong>CF 多地区优选</strong><span>生成本地命令扫 CF 官方 IP 段，按地区分组、一行一个 IP:端口排名，含手机版。</span></a>
     <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>DMIT + RackNerd</strong><span>DMIT 为 CN2 GIA 优化口径，RackNerd 为普通 BGP；双分组各自生成测速命令。</span></a>
   </nav>
@@ -389,7 +389,7 @@
 <section id="edgeforge" class="module-box">
   <div class="module-head">
     <h2>一 · iOS App 下载 · EdgeForge</h2>
-    <span class="badge">v0.1.4 · 最低 iOS 26</span>
+    <span class="badge">v0.1.5 · 最低 iOS 26</span>
   </div>
   <p class="lead">原生 iOS App，主屏幕显示名就是「EdgeForge」。把测速和部署都搬进手机，不用再开电脑 / a-Shell。测速前同样要关代理 / VPN。</p>
   <div class="card">
@@ -397,13 +397,19 @@
       <img class="app-icon-lg" src="app-icon.png" alt="EdgeForge App 图标" width="96" height="96">
       <div>
         <ul class="feature-list">
-          <li><strong>CF 多地区优选</strong>：填隧道域名一键测，trace 样本加大、落点命中更稳；结果按地区分组、一行一个 IP:端口，点行复制，报告自动存历史可分享。</li>
+          <li><strong>CF 多地区优选</strong>：填隧道域名一键测，trace 样本加大、落点命中更稳；结果按地区分组、一行一个 IP:端口，点行复制，报告自动存历史可分享。可选 IPv6 优选开关（默认关）：加扫官方 IPv6 段、端口与 IPv4 同套，结果写 [地址]:端口，需节点/客户端支持 IPv6，尚未真机验证。</li>
           <li><strong>机房测速 DMIT + RackNerd 双分组</strong>（可折叠展开）：DMIT 东京 / 香港 / 洛杉矶 Pro 为 CN2 GIA 优化口径、LAX EB 为联通 AS9929 + 移动 CMIN2；RackNerd 四机房普通 BGP、非大陆优化，含下载测速。App 内用 TCP 连接测时近似、不是 ping；脚本版则是 ping 优先、TCP 降级。LAX EB 在 App 里 TCP 测不通时会标注可能只回 ping、测不通不等于机房不通。</li>
           <li><strong>中转 / 自建反代一键部署</strong>：填入口机 SSH（密码或私钥，凭据只存手机 Keychain），App 内直接部署、查看状态、卸载；也可以只复制命令自己跑。</li>
+          <li><strong>服务器连通性检测</strong>：保存服务器后自动检测，也可手动刷新；是保存/刷新时的一次检测，不是实时监控、不会后台持续监测。</li>
+          <li><strong>服务器基本状态</strong>：查看系统发行版 / 内核 / 架构 / 主机名 / 运行时间与 CPU / 内存 / 硬盘基本状态。</li>
+          <li><strong>部署终端风界面</strong>：部署过程以终端风格界面呈现输出。</li>
+          <li><strong>日志三分类</strong>：历史页按优选 IP / 机房测速 / 中转部署三类分组，每类默认展开、可折叠，展开状态记住。</li>
+          <li><strong>安全操作二次确认</strong>：部署、卸载、删除服务器、忘记指纹、首次信任指纹等安全操作均先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。</li>
+          <li>上述 v0.1.5 新功能与 relay 沙箱均尚未真机验证。</li>
           <li><strong>三模式外观</strong>：日间 / 夜间 / 跟随系统，与本站一致。</li>
         </ul>
         <div class="actions">
-          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.4">下载 EdgeForge 0.1.4（未签名 IPA，需自行签名安装）</a>
+          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.5">下载 EdgeForge 0.1.5（未签名 IPA，需自行签名安装）</a>
           <a class="btn" href="https://github.com/XWF8188/EdgeForge">GitHub 仓库</a>
         </div>
       </div>
@@ -430,7 +436,6 @@
               <option value="telecom" selected>电信</option>
               <option value="unicom">联通</option>
               <option value="mobile">移动</option>
-              <option value="other">其它（广电/专线/海外等）</option>
             </select>
             <p class="hint">选当前线路的运营商。</p></div>
         </div>
@@ -451,10 +456,18 @@
               荷兰 <code>nl</code></label>
             <label class="region"><input type="checkbox" name="cf-region" value="de" checked>
               德国 <code>de</code></label>
+            <label class="region"><input type="checkbox" name="cf-region" value="gb" checked>
+              英国 <code>gb</code></label>
+            <label class="region"><input type="checkbox" name="cf-region" value="fr" checked>
+              法国 <code>fr</code></label>
             <label class="region"><input type="checkbox" name="cf-region" value="us" checked>
               美国 <code>us</code></label>
+            <label class="region"><input type="checkbox" name="cf-region" value="ca" checked>
+              加拿大 <code>ca</code></label>
+            <label class="region"><input type="checkbox" name="cf-region" value="au" checked>
+              澳大利亚 <code>au</code></label>
           </div>
-          <p class="hint">某地区可能无落点，属正常。</p>
+          <p class="hint">十二地区默认全开；某地区可能无落点，属正常。</p>
         </fieldset>
         <fieldset>
           <legend>测速端口（可多选）</legend>
@@ -472,7 +485,13 @@
             <label class="region"><input type="checkbox" name="cf-port" value="8443" checked>
               8443</label>
           </div>
-          <p class="hint">默认六个全测；想快点只留 443。节点端口填测出的那个。</p>
+          <p class="hint">默认六个全测；想快点只留 443。节点端口填测出的那个。IPv6 与 IPv4 同套端口。</p>
+        </fieldset>
+        <fieldset>
+          <legend>IPv6 优选（默认关）</legend>
+          <label class="region"><input type="checkbox" id="cf-ipv6">
+            加扫 IPv6 段 <code>--ipv6</code></label>
+          <p class="hint">勾选后在 IPv4 之外加扫 CF 官方 IPv6 段，端口与 IPv4 同套（443/2053/2083/2087/2096/8443 中所选）；抽样封顶、总耗时更长。IPv6 落点同样由运营商路由决定，不承诺地区命中；结果写 [地址]:端口，需节点/客户端支持 IPv6。新功能尚未真机验证。</p>
         </fieldset>
         <div class="field keep-field"><label for="cf-keep">每地区保留行数</label>
             <input id="cf-keep" type="number" value="3" min="1" max="20">
@@ -659,7 +678,7 @@
     <h2>四 · 中转 / 自建反代</h2>
     <span class="badge">任意 VPS 都能当入口</span>
   </div>
-  <p class="lead">任意 VPS 都能当入口机。中转转给现有节点，反代转给 Cloudflare。relay.sh 0.2.0：realm 校验和校验、参数白名单、启动验监听、失败回滚；可选 EF_LISTEN_ADDR（默认 0.0.0.0 仅 IPv4，[::] 双栈未真机验证，仅命令可用）；服务仍以 root 运行、无沙箱。</p>
+  <p class="lead">任意 VPS 都能当入口机。中转转给现有节点，反代转给 Cloudflare。relay.sh 0.3.0：realm 校验和校验、参数白名单、启动验监听、失败回滚；可选 EF_LISTEN_ADDR（默认 0.0.0.0 仅 IPv4，[::] 双栈未真机验证，仅命令可用）；服务沙箱：systemd 用 DynamicUser 低权用户 + ambient capability 绑低端口（如 443）+ ProtectSystem=strict 等，OpenRC 尝试 setcap 后以 nobody 运行、setcap 不可用时明示降级 root、无沙箱；沙箱尚未真机验证。</p>
 
   <div class="layout layout-relay">
     <div class="card relay-form-card">
@@ -807,10 +826,10 @@ var CF_SH_MIRRORS = {
 };
 var CF_RAW_PY = CF_PY_URLS[2];
 var CF_RAW_SH = CF_SH_URLS[2];
-var CF_REGIONS = ["jp", "kr", "hk", "tw", "sg", "nl", "de", "us"];
+var CF_REGIONS = ["jp", "kr", "hk", "tw", "sg", "nl", "de", "gb", "fr", "us", "ca", "au"];
 /* Cloudflare 支持的六个 HTTPS 端口；不同端口在运营商处封锁/限速可能不同 */
 var CF_PORTS = [443, 2053, 2083, 2087, 2096, 8443];
-var CF_ISPS = ["telecom", "unicom", "mobile", "other"];
+var CF_ISPS = ["telecom", "unicom", "mobile"];
 
 /* 单引号包裹转义：值里的单引号写成 '\''，其余字符在单引号内全部是字面量 */
 function cfShellQuote(v) {
@@ -851,7 +870,7 @@ function cfRegionList(regions) {
   if (!regions) return [];
   var list = Array.isArray(regions) ? regions : String(regions).split(",");
   var seen = {}, out = [];
-  /* 按固定顺序 jp,kr,hk,tw,sg,nl,de,us 输出（日本置顶），忽略未知代码与重复 */
+  /* 按固定顺序 jp,kr,hk,tw,sg,nl,de,gb,fr,us,ca,au 输出（日本置顶），忽略未知代码与重复 */
   CF_REGIONS.forEach(function (code) {
     list.forEach(function (r) {
       if (cfTrim(r).toLowerCase() === code && !seen[code]) {
@@ -883,7 +902,7 @@ function cfPortsArg(opts, win) {
   return " --ports " + cfQuoteFor(win, ports.join(","));
 }
 /* 与脚本默认值相同的参数一律省略，让命令最短：
-   运营商电信、地区八个全开、每地区保留 3 行、六端口全测都是默认；
+   运营商电信、地区十二个全开、每地区保留 3 行、六端口全测都是默认；
    用户改了哪项，命令才带哪项。 */
 function cfDefaultArgs(opts, win) {
   var out = "";
@@ -896,6 +915,8 @@ function cfDefaultArgs(opts, win) {
   }
   if (cfKeep(opts && opts.keep) !== 3) out += " --keep " + cfKeep(opts.keep);
   out += cfPortsArg(opts, win);
+  /* IPv6 优选默认关，勾选才带 --ipv6（端口与 IPv4 同套） */
+  if (opts && opts.ipv6) out += " --ipv6";
   return out;
 }
 
@@ -1173,7 +1194,8 @@ if (typeof document !== "undefined") {
           isp: val("cf-isp"),
           regions: regions,
           keep: val("cf-keep"),
-          ports: ports
+          ports: ports,
+          ipv6: $("cf-ipv6").checked
         };
         cmd = CFForge.buildCfCommand(cfOpts);
         cfOpts.platform = "windows";
@@ -1191,7 +1213,7 @@ if (typeof document !== "undefined") {
         if (cmd) {
           var altOpts = {
             domain: val("cf-domain"), isp: val("cf-isp"),
-            regions: regions, keep: val("cf-keep"), ports: ports, mirror: mirror
+            regions: regions, keep: val("cf-keep"), ports: ports, ipv6: $("cf-ipv6").checked, mirror: mirror
           };
           alt = CFForge.buildCfCommand(altOpts);
           altOpts.platform = "windows";
@@ -1207,7 +1229,8 @@ if (typeof document !== "undefined") {
       /* 手机脚本版命令与 CF 区共用表单参数 */
       var phoneOpts = {
         domain: val("cf-domain"), isp: val("cf-isp"),
-        regions: regions, keep: val("cf-keep"), ports: ports
+        regions: regions, keep: val("cf-keep"), ports: ports,
+        ipv6: $("cf-ipv6").checked
       };
       var phoneReady = regions.length && ports.length;
       /* a-Shell 版：两行命令，单 curl 下载 + python3 运行，默认 edge.weibreeze.com，备选 jsDelivr / raw / statically 各一段 */
