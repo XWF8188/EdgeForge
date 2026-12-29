@@ -48,6 +48,7 @@ struct HistoryView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                BackupSectionView()
                 ForEach(LogCategory.allCases, id: \.self) { category in
                     categorySection(category)
                 }

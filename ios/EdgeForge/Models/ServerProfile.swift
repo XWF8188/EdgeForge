@@ -96,6 +96,12 @@ final class ServerStore: ObservableObject {
         save()
     }
 
+    /// 备份恢复：整表替换（凭据由 BackupService 另行处理）。
+    func replaceAll(_ newServers: [ServerProfile]) {
+        servers = newServers
+        save()
+    }
+
     private static func normalizedHost(_ host: String) -> String {
         host.trimmingCharacters(in: .whitespaces).lowercased()
     }

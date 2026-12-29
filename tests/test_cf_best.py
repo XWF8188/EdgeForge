@@ -603,7 +603,7 @@ class TestDMIT(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_is_0_1_2(self):
-        self.assertEqual(cf.__version__, "0.1.5")
+        self.assertEqual(cf.__version__, "0.1.6")
 
     def test_version_flag(self):
         import contextlib
@@ -743,6 +743,51 @@ class TestIPv6(unittest.TestCase):
         md_off = cf.build_report(rows[:1], ["jp"], 3, "电信",
                                  "tunnel.example.com", ports=[443])
         self.assertNotIn("IPv6", md_off)
+
+
+class TestProviderDatacenters(unittest.TestCase):
+    """v0.1.6 三组：BandwagonHost / Vultr / Hetzner。"""
+
+    def test_targets(self):
+        self.assertEqual(len(cf.BANDWAGON_TARGETS), 4)
+        self.assertEqual(cf.BANDWAGON_TARGETS[0][1], "162.244.241.102")
+        self.assertEqual(len(cf.VULTR_TARGETS), 4)
+        self.assertTrue(all(t[2].endswith("vultr.com.100MB.bin")
+                            for t in cf.VULTR_TARGETS))
+        self.assertEqual(len(cf.HETZNER_TARGETS), 4)
+        self.assertTrue(all(t[2].endswith("/100MB.bin")
+                            for t in cf.HETZNER_TARGETS))
+        for targets in (cf.VULTR_TARGETS, cf.HETZNER_TARGETS):
+            for t in targets:
+                self.assertIn("普通 BGP", t[3])
+                self.assertNotIn("CN2", t[3])
+
+    def test_provider_report_no_download(self):
+        rows = [{"label": "洛杉矶 DC6", "ip": "162.244.241.102",
+                 "note": "目录记载", "avg": 150, "loss": 0,
+                 "method": "ping", "speed_mbps": None}]
+        md = cf.build_provider_report(
+            "BandwagonHost", rows, "电信", "第三方目录记载",
+            "非官方承诺。", False)
+        self.assertIn("BandwagonHost 机房测速报告", md)
+        self.assertIn("无公开下载测速文件", md)
+        self.assertNotIn("下载 Mbps", md)
+
+    def test_provider_report_with_download(self):
+        rows = [{"label": "东京", "ip": "108.61.201.151",
+                 "note": "普通 BGP，非大陆优化", "avg": 60, "loss": 0,
+                 "method": "ping", "speed_mbps": 50.0}]
+        md = cf.build_provider_report(
+            "Vultr", rows, "联通", "官方 Looking Glass",
+            "普通 BGP、非大陆优化。", True)
+        self.assertIn("下载 Mbps", md)
+        self.assertIn("50.0", md)
+
+    def test_modes_mutually_exclusive(self):
+        with self.assertRaises(SystemExit):
+            cf.parse_args(["--vultr", "--hetzner"])
+        args = cf.parse_args(["--bandwagon"])
+        self.assertTrue(args.bandwagon)
 
 
 class TestDocsCopiesInSync(unittest.TestCase):

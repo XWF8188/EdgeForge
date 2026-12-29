@@ -4,7 +4,7 @@ import Foundation
 /// 全部移植自 scripts/cf-best.py（权威逻辑），口径保持一致；
 /// 本文件不做任何网络 IO，可直接单测。
 enum CFScanData {
-    static let version = "0.1.5"
+    static let version = "0.1.6"
 
     /// Cloudflare 官方 IPv4 段（内置兜底；启动时尝试从官网更新，照抄脚本）
     static let builtinRanges = [
@@ -791,6 +791,153 @@ enum CFScanData {
         } else {
             out.append("全部测不通：请确认已关代理；测试 IP 可能已变更，"
                        + "可去 lg.dmit.sh 查最新测试地址。")
+        }
+        out.append("")
+        return out.joined(separator: "\n")
+    }
+
+    // MARK: - BandwagonHost / Vultr / Hetzner（v0.1.6 新增三组）
+
+    /// 通用机房目标：downloadURLString 为 nil 表示该家无公开下载
+    /// 测速文件、只测 TCP 延迟，不编造下载数据。
+    struct ProviderTarget: Identifiable, Equatable, Sendable {
+        let label: String
+        let ip: String
+        let note: String
+        let downloadURLString: String?
+        var id: String { ip }
+        var downloadURL: URL? {
+            downloadURLString.flatMap { URL(string: $0) }
+        }
+    }
+
+    struct ProviderResult: Identifiable, Equatable, Sendable {
+        let target: ProviderTarget
+        let avgMs: Double?
+        let failurePercent: Double
+        let downloadMbps: Double?
+        var id: String { target.id }
+    }
+
+    /// BandwagonHost（搬瓦工）无公开 Looking Glass（官方 LG 在
+    /// KiwiVM 登录后），下表测试 IP 为第三方目录一致记载
+    /// （核实日期 2026-12-29），无官方归属依据，结果是该第三方
+    /// IP 的 TCP 近似延迟、不代表官方机房延迟；线路口径为目录
+    /// 记载、非官方承诺；
+    /// 无公开下载测速文件，只测 TCP 延迟（443→80→22）。
+    static let bandwagonTargets: [ProviderTarget] = [
+        ProviderTarget(label: "洛杉矶 DC6", ip: "162.244.241.102",
+                       note: "目录记载 CN2 GIA-E 线路（非官方承诺）",
+                       downloadURLString: nil),
+        ProviderTarget(label: "洛杉矶 DC9", ip: "65.49.131.102",
+                       note: "目录记载 CN2 GIA + CMIN2（非官方承诺）",
+                       downloadURLString: nil),
+        ProviderTarget(label: "大阪 SoftBank", ip: "178.157.60.1",
+                       note: "目录记载日本软银直连（非官方承诺）",
+                       downloadURLString: nil),
+        ProviderTarget(label: "香港 HK8", ip: "93.179.125.1",
+                       note: "目录记载三网 CN2 GIA 回程（非官方承诺）",
+                       downloadURLString: nil),
+    ]
+
+    /// Vultr 官方 Looking Glass（*-ping.vultr.com）公开测试 IP 与
+    /// 100MB 下载文件，核实日期 2026-12-29（官网 LG 页 + DNS）。
+    /// 普通 BGP 线路、非大陆优化。
+    static let vultrTargets: [ProviderTarget] = [
+        ProviderTarget(label: "东京", ip: "108.61.201.151",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://hnd-jp-ping.vultr.com/vultr.com.100MB.bin"),
+        ProviderTarget(label: "新加坡", ip: "45.32.100.168",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://sgp-ping.vultr.com/vultr.com.100MB.bin"),
+        ProviderTarget(label: "洛杉矶", ip: "108.61.219.200",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://lax-ca-us-ping.vultr.com/vultr.com.100MB.bin"),
+        ProviderTarget(label: "法兰克福", ip: "108.61.210.117",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://fra-de-ping.vultr.com/vultr.com.100MB.bin"),
+    ]
+
+    /// Hetzner 官方测速主机（*-speed.hetzner.com）与 100MB.bin
+    /// 下载文件，核实日期 2026-12-29（官方文档 + DNS + Range
+    /// 实测 206）。普通 BGP 线路、非大陆优化。
+    static let hetznerTargets: [ProviderTarget] = [
+        ProviderTarget(label: "法尔肯施泰因 FSN1", ip: "78.46.170.2",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://fsn1-speed.hetzner.com/100MB.bin"),
+        ProviderTarget(label: "纽伦堡 NBG1", ip: "78.47.119.196",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://nbg1-speed.hetzner.com/100MB.bin"),
+        ProviderTarget(label: "赫尔辛基 HEL1", ip: "95.217.255.81",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://hel1-speed.hetzner.com/100MB.bin"),
+        ProviderTarget(label: "新加坡 SIN", ip: "5.223.7.195",
+                       note: "普通 BGP 线路，非大陆优化",
+                       downloadURLString: "https://sin-speed.hetzner.com/100MB.bin"),
+    ]
+
+    /// 通用机房报告（BandwagonHost/Vultr/Hetzner 共用）。
+    static func buildProviderReport(provider: String,
+                                    results: [ProviderResult],
+                                    isp: String, sourceNote: String,
+                                    lineNote: String,
+                                    hasDownload: Bool,
+                                    now: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        var out: [String] = []
+        out.append("# \(provider) 机房测速报告")
+        out.append("")
+        out.append("- 脚本版本：EdgeForge cf-best \(version)（iOS App 内置移植）")
+        out.append("- 时间：\(formatter.string(from: now))")
+        out.append("- 运营商标签：\(isp)")
+        out.append("- 测试 IP 来源：\(sourceNote)")
+        out.append("- 方法：TCP 连接测时近似（iOS 无 ICMP ping），非 ping "
+                   + "延迟/丢包，失败率指 TCP 连接失败比例；每目标 6 次。"
+                   + (hasDownload
+                      ? "下载为官方测速文件取前 2MB 计时（超时 15 秒）。"
+                      : "该家无公开下载测速文件，只测延迟。"))
+        out.append("- 线路：\(lineNote)")
+        out.append("")
+        out.append(hasDownload
+            ? "| 机房 | 测试 IP | 平均延迟 ms（TCP 近似） | 失败 % | 下载 Mbps | 线路 |"
+            : "| 机房 | 测试 IP | 平均延迟 ms（TCP 近似） | 失败 % | 线路 |")
+        out.append(hasDownload ? "|---|---|---|---|---|---|"
+                               : "|---|---|---|---|---|")
+        for result in results {
+            let avg = result.avgMs.map { String(format: "%.0f", $0) }
+                ?? "测不通"
+            if hasDownload {
+                let download = result.downloadMbps.map {
+                    String(format: "%.1f", $0)
+                } ?? "-"
+                out.append("| \(result.target.label) | \(result.target.ip) | "
+                           + "\(avg) | "
+                           + "\(String(format: "%.0f", result.failurePercent)) | "
+                           + "\(download) | \(result.target.note) |")
+            } else {
+                out.append("| \(result.target.label) | \(result.target.ip) | "
+                           + "\(avg) | "
+                           + "\(String(format: "%.0f", result.failurePercent)) | "
+                           + "\(result.target.note) |")
+            }
+        }
+        out.append("")
+        let ok = results.filter { $0.avgMs != nil }.sorted { lhs, rhs in
+            if lhs.failurePercent != rhs.failurePercent {
+                return lhs.failurePercent < rhs.failurePercent
+            }
+            return (lhs.avgMs ?? 0) < (rhs.avgMs ?? 0)
+        }
+        if let best = ok.first, let avg = best.avgMs {
+            out.append("建议：本次 \(isp) 下 \(best.target.label) 表现最好"
+                       + "（TCP 近似平均 \(String(format: "%.0f", avg)) ms、"
+                       + "失败 \(String(format: "%.0f", best.failurePercent))%）。"
+                       + "买机前建议晚高峰再测一轮确认。")
+        } else {
+            out.append("全部测不通：请确认已关代理；测试 IP 可能已变更，"
+                       + "测不通不等于机房不通（目标可能只回 ping）。")
         }
         out.append("")
         return out.joined(separator: "\n")

@@ -30,6 +30,8 @@ struct RelayView: View {
     @State private var showDisconnectConfirm = false
     @State private var pendingTrust: PendingTrust?
     @State private var message: String?
+    @State private var copyAlert: String?
+    @State private var clientAddress: String?
 
     /// 首次信任待确认：指纹未记录、凭据未发送，确认后才执行。
     private struct PendingTrust {
@@ -162,6 +164,28 @@ struct RelayView: View {
                     }
                 }
 
+                if let clientAddress {
+                    Section("客户端地址（检测到的地址，请核对）") {
+                        Text(clientAddress)
+                            .font(.body.monospaced())
+                            .textSelection(.enabled)
+                        Text("这是按入口机 SSH 地址拼出的检测到的地址，"
+                             + "请核对后再填：NAT 机要填商家映射的公网 "
+                             + "IP 与映射端口，域名/IPv6 入口与实际入站"
+                             + "地址也可能不同。SNI/Host 保持不变（中转"
+                             + "填落地节点原 SNI，反代填隧道域名）。App "
+                             + "不知道节点协议/UUID，不生成完整链接。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button {
+                            UIPasteboard.general.string = clientAddress
+                            copyAlert = "客户端地址已复制：\(clientAddress)。复制成功只说明已进剪贴板，不代表地址正确，NAT/映射端口请自行核对。"
+                        } label: {
+                            Label("复制客户端地址", systemImage: "doc.on.doc")
+                        }
+                    }
+                }
+
                 if !terminal.isEmpty {
                     Section("执行日志（终端）") {
                         terminalView
@@ -169,7 +193,7 @@ struct RelayView: View {
                                                       bottom: 4, trailing: 8))
                         Button {
                             UIPasteboard.general.string = terminal.plainText
-                            message = "日志已复制"
+                            message = "日志已复制（可能含服务器 IP 与指纹，不含密码/私钥；剪贴板可被其他 App 读取，留意粘贴去向）"
                         } label: {
                             Label("复制日志", systemImage: "doc.on.doc")
                         }
@@ -177,9 +201,18 @@ struct RelayView: View {
                 }
             }
             .navigationTitle("中转 / 反代部署")
+            .alert("提示", isPresented: Binding(
+                get: { copyAlert != nil },
+                set: { if !$0 { copyAlert = nil } }
+            )) {
+                Button("好", role: .cancel) { copyAlert = nil }
+            } message: {
+                Text(copyAlert ?? "")
+            }
             .alert("确认部署？", isPresented: $showDeployConfirm) {
                 Button("取消", role: .cancel) {}
                 Button("确认部署") {
+                    clientAddress = nil
                     if let server = selectedServer {
                         startRun(server: server,
                                  command: RelayCommand.installCommand(config),
@@ -327,7 +360,8 @@ struct RelayView: View {
     private func deployTapped() {
         let problems = RelayCommand.validate(config)
         guard problems.isEmpty else {
-            message = problems.joined(separator: "\n")
+            copyAlert = "参数不完整，未部署：\n"
+                + problems.joined(separator: "\n")
             return
         }
         message = nil
@@ -337,11 +371,15 @@ struct RelayView: View {
     private func copyInstallCommand() {
         let problems = RelayCommand.validate(config)
         guard problems.isEmpty else {
-            message = problems.joined(separator: "\n")
+            copyAlert = "参数不完整，未复制：\n"
+                + problems.joined(separator: "\n")
             return
         }
         UIPasteboard.general.string = RelayCommand.installCommand(config)
-        message = "部署命令已复制：在入口机终端以 root 粘贴运行即可。"
+        copyAlert = "部署命令已复制：在入口机终端以 root 粘贴运行即可。"
+            + "复制成功只说明已进剪贴板，不代表参数正确，请核对监听"
+            + "端口与目标。命令不含 SSH 密码/私钥等凭据，但含目标"
+            + "地址；剪贴板可被其他 App 读取，粘贴后留意。"
     }
 
     /// 执行入口：已记录指纹直接跑（不一致时 SSH 层阻断、不发凭据）；
@@ -408,6 +446,15 @@ struct RelayView: View {
                 case .finished:
                     terminal.appendLine("✓ 完成：命令执行成功（退出码 0）。",
                                         kind: .success)
+                    if title.hasPrefix("一键部署") {
+                        let listen = listenPort
+                            .trimmingCharacters(in: .whitespaces)
+                        clientAddress = "\(server.host):\(listen)"
+                        terminal.appendLine(
+                            "客户端地址（检测到的地址，请核对；NAT/映射"
+                            + "端口/IPv6 可能不同）：\(server.host):\(listen)"
+                            + "（SNI/Host 保持不变）", kind: .success)
+                    }
                 case .failed(let text):
                     terminal.appendLine("✗ 失败：\(text)", kind: .failure)
                 }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EdgeForge — EdgeForge App / CF 优选 / DMIT + RackNerd 机房测速 / 中转反代</title>
-<meta name="description" content="iOS App「EdgeForge」下载与命令生成器：CF 多地区优选、DMIT（CN2 GIA 优化）与 RackNerd（普通 BGP）双分组机房测速、中转 / 自建反代部署。填参数复制命令，本地电脑或自己服务器上运行。">
+<title>EdgeForge — EdgeForge App / CF 优选 / 五家机房测速 / 中转反代</title>
+<meta name="description" content="iOS App「EdgeForge」下载与命令生成器：CF 多地区优选、DMIT / RackNerd / BandwagonHost / Vultr / Hetzner 五分组机房测速、中转 / 自建反代部署。填参数复制命令，本地电脑或自己服务器上运行。">
 <link rel="icon" type="image/png" href="app-icon.png">
 <link rel="apple-touch-icon" href="app-icon.png">
 <script>
@@ -265,7 +265,7 @@
     .btn,.region{transition:none}.btn:hover{transform:none}
   }
 
-  /* ===== v0.1.5 轻量系统风（与 App 同风格：橙色强调 #f26d00 系、圆角卡片、系统字体） ===== */
+  /* ===== v0.1.6 轻量系统风（与 App 同风格：橙色强调 #f26d00 系、圆角卡片、系统字体） ===== */
   body::before{background:radial-gradient(720px 320px at 82% -80px,var(--glow),transparent 70%)}
   .brand-icon{width:32px;height:32px;border-radius:8px;flex:none;display:block}
   .theme-switch{border-radius:999px}
@@ -367,20 +367,20 @@
     </div>
   </div>
   <div class="hero">
-    <p class="eyebrow"><span class="pulse"></span>EDGEFORGE APP + CF BEST IP + DMIT / RACKNERD + RELAY</p>
+    <p class="eyebrow"><span class="pulse"></span>EDGEFORGE APP + CF BEST IP + DATACENTER + RELAY</p>
     <h1>优选 IP 测速，<em>按地区</em>排名</h1>
-    <p class="tagline">先下 iOS App「EdgeForge」在手机上测，或填参数复制命令在电脑上跑：CF 优选、DMIT + RackNerd 机房测速、中转 / 自建反代。</p>
+    <p class="tagline">先下 iOS App「EdgeForge」在手机上测，或填参数复制命令在电脑上跑：CF 优选、五家机房测速、中转 / 自建反代。</p>
     <div class="stats">
       <div><strong>12</strong><span>优选地区</span></div>
-      <div><strong>DMIT + RackNerd</strong><span>机房测速双分组</span></div>
+      <div><strong>五家机房</strong><span>机房测速五分组</span></div>
       <div><strong>电信 / 联通 / 移动</strong><span>分开测分开用</span></div>
       <div class="stats-note">本地运行 · 不上传参数<br>SSH 密码不进命令</div>
     </div>
   </div>
   <nav class="entry-grid" aria-label="主要入口">
-    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.5</strong><span>iOS App（最低 iOS 26），CF 优选、DMIT + RackNerd 双分组测速、中转部署都在手机里。</span></a>
+    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.6</strong><span>iOS App（最低 iOS 26），CF 优选、五家机房测速、中转部署都在手机里。</span></a>
     <a class="entry-card" href="#module-cf"><span class="entry-no">02 · CF 优选</span><strong>CF 多地区优选</strong><span>生成本地命令扫 CF 官方 IP 段，按地区分组、一行一个 IP:端口排名，含手机版。</span></a>
-    <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>DMIT + RackNerd</strong><span>DMIT 为 CN2 GIA 优化口径，RackNerd 为普通 BGP；双分组各自生成测速命令。</span></a>
+    <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>五家机房测速</strong><span>DMIT 优化口径，RackNerd/Vultr/Hetzner 普通 BGP，搬瓦工第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟；各组生成测速命令。</span></a>
   </nav>
 </header>
 <main>
@@ -389,7 +389,7 @@
 <section id="edgeforge" class="module-box">
   <div class="module-head">
     <h2>一 · iOS App 下载 · EdgeForge</h2>
-    <span class="badge">v0.1.5 · 最低 iOS 26</span>
+    <span class="badge">v0.1.6 · 最低 iOS 26</span>
   </div>
   <p class="lead">原生 iOS App，主屏幕显示名就是「EdgeForge」。把测速和部署都搬进手机，不用再开电脑 / a-Shell。测速前同样要关代理 / VPN。</p>
   <div class="card">
@@ -398,18 +398,20 @@
       <div>
         <ul class="feature-list">
           <li><strong>CF 多地区优选</strong>：填隧道域名一键测，trace 样本加大、落点命中更稳；结果按地区分组、一行一个 IP:端口，点行复制，报告自动存历史可分享。可选 IPv6 优选开关（默认关）：加扫官方 IPv6 段、端口与 IPv4 同套，结果写 [地址]:端口，需节点/客户端支持 IPv6，尚未真机验证。</li>
-          <li><strong>机房测速 DMIT + RackNerd 双分组</strong>（可折叠展开）：DMIT 东京 / 香港 / 洛杉矶 Pro 为 CN2 GIA 优化口径、LAX EB 为联通 AS9929 + 移动 CMIN2；RackNerd 四机房普通 BGP、非大陆优化，含下载测速。App 内用 TCP 连接测时近似、不是 ping；脚本版则是 ping 优先、TCP 降级。LAX EB 在 App 里 TCP 测不通时会标注可能只回 ping、测不通不等于机房不通。</li>
+          <li><strong>机房测速五分组</strong>（可折叠展开）：DMIT 为 CN2 GIA 优化口径（LAX EB 除外）；RackNerd / Vultr / Hetzner 普通 BGP、非大陆优化，含官方下载测速；BandwagonHost 搬瓦工无公开 Looking Glass，测试 IP 第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟、只测延迟。App 内 TCP 连接测时近似、不是 ping；脚本版 ping 优先、TCP 降级。</li>
+          <li><strong>部署成功输出客户端地址（检测到的地址，请核对）</strong>：按入口机 SSH 地址拼 IP:监听端口一键复制，NAT/映射端口/IPv6 可能不同需核对，SNI 不变提示。</li>
+          <li><strong>备份与恢复</strong>：服务器列表 + 设置 + SSH 密码/私钥 + host key 指纹，口令加密备份（PBKDF2 60 万次 + AES-GCM），恢复输口令、覆盖前二次确认，明文不导出。</li>
           <li><strong>中转 / 自建反代一键部署</strong>：填入口机 SSH（密码或私钥，凭据只存手机 Keychain），App 内直接部署、查看状态、卸载；也可以只复制命令自己跑。</li>
           <li><strong>服务器连通性检测</strong>：保存服务器后自动检测，也可手动刷新；是保存/刷新时的一次检测，不是实时监控、不会后台持续监测。</li>
           <li><strong>服务器基本状态</strong>：查看系统发行版 / 内核 / 架构 / 主机名 / 运行时间与 CPU / 内存 / 硬盘基本状态。</li>
           <li><strong>部署终端风界面</strong>：部署过程以终端风格界面呈现输出。</li>
           <li><strong>日志三分类</strong>：历史页按优选 IP / 机房测速 / 中转部署三类分组，每类默认展开、可折叠，展开状态记住。</li>
           <li><strong>安全操作二次确认</strong>：部署、卸载、删除服务器、忘记指纹、首次信任指纹等安全操作均先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。</li>
-          <li>上述 v0.1.5 新功能与 relay 沙箱均尚未真机验证。</li>
+          <li>上述 v0.1.6 新功能与 relay 沙箱均尚未真机验证。中转/反代详细教程：<a href="https://github.com/XWF8188/EdgeForge/blob/main/docs/relay-tutorial.md">docs/relay-tutorial.md</a>。</li>
           <li><strong>三模式外观</strong>：日间 / 夜间 / 跟随系统，与本站一致。</li>
         </ul>
         <div class="actions">
-          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.5">下载 EdgeForge 0.1.5（未签名 IPA，需自行签名安装）</a>
+          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.6">下载 EdgeForge 0.1.6（未签名 IPA，需自行签名安装）</a>
           <a class="btn" href="https://github.com/XWF8188/EdgeForge">GitHub 仓库</a>
         </div>
       </div>
@@ -611,13 +613,13 @@
 
 </section>
 
-<!-- ============ 三：机房测速 DMIT + RackNerd ============ -->
+<!-- ============ 三：机房测速五家 ============ -->
 <section id="module-speed" class="module-box">
   <div class="module-head">
-    <h2>三 · 机房测速 · DMIT + RackNerd</h2>
+    <h2>三 · 机房测速 · 五家</h2>
     <span class="badge">想买哪家测哪组</span>
   </div>
-  <p class="lead">两家分开测、分开看：DMIT 是 CN2 GIA 优化口径（LAX EB 除外），RackNerd 是普通 BGP、非大陆优化。运营商标签与 CF 区共用（当前：<strong id="speed-isp-label">电信</strong>，在 CF 区改）。脚本 ping 优先、ping 无结果才降级 TCP；App 内则是 TCP 连接测时近似、非 ping。</p>
+  <p class="lead">五家分开测、分开看：DMIT 是 CN2 GIA 优化口径（LAX EB 除外），RackNerd / Vultr / Hetzner 是普通 BGP、非大陆优化，BandwagonHost 搬瓦工无公开 Looking Glass、测试 IP 第三方目录记载。运营商标签与 CF 区共用（当前：<strong id="speed-isp-label">电信</strong>，在 CF 区改）。脚本 ping 优先、ping 无结果才降级 TCP；App 内则是 TCP 连接测时近似、非 ping。</p>
   <div class="speed-groups">
     <div class="card speed-group-card">
     <h3>① DMIT 分组 · CN2 GIA 优化（EB 除外）</h3>
@@ -667,6 +669,60 @@
       <div class="alt-row"><span class="alt-tag" title="备选二 · Mac / Linux（GitHub raw 镜像）">二·Mac·GitHub raw</span><pre><code id="racknerd-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-raw" type="button" aria-label="复制备选二 Mac / Linux 版（GitHub raw）">复制</button><span class="copied-note" id="copied-racknerd-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
       <div class="alt-row"><span class="alt-tag" title="备选三 · Windows PowerShell（statically 镜像）">三·Win·statically</span><pre><code id="racknerd-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-statically" type="button" aria-label="复制备选三 Windows 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
       <div class="alt-row"><span class="alt-tag" title="备选三 · Mac / Linux（statically 镜像）">三·Mac·statically</span><pre><code id="racknerd-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-statically" type="button" aria-label="复制备选三 Mac / Linux 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      </details>
+    </div>
+    <div class="card speed-group-card">
+      <h3>③ BandwagonHost 搬瓦工分组 · 第三方测试 IP</h3>
+      <p>本地电脑运行，测洛杉矶 DC6/DC9、大阪 SoftBank、香港 HK8 延迟与丢包。无公开 Looking Glass（官方 LG 在 KiwiVM 登录后），测试 IP 为第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟、线路口径非官方承诺，核实日期 2026-12-29；无公开下载测速文件，只测延迟。运营商标签：<strong id="bandwagon-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
+      <p class="cmd-label">Windows PowerShell</p>
+      <pre><code id="bandwagon-speed-cmd-win"></code></pre>
+      <div class="actions"><button class="btn" id="copy-bandwagon-speed-win" type="button">复制 Windows 版</button><span class="muted" id="copied-bandwagon-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <p class="cmd-label">Mac / Linux</p>
+      <pre><code id="bandwagon-speed-cmd"></code></pre>
+      <div class="actions"><button class="btn" id="copy-bandwagon-speed" type="button">复制 Mac / Linux 版</button><span class="muted" id="copied-bandwagon-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <details class="alt"><summary>主地址不通？展开备选命令（jsDelivr / raw / statically）</summary>
+      <div class="alt-row"><span class="alt-tag">一·Win·jsDelivr</span><pre><code id="bandwagon-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-bandwagon-speed-win-jsdelivr" type="button">复制</button><span class="copied-note" id="copied-bandwagon-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">一·Mac·jsDelivr</span><pre><code id="bandwagon-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-bandwagon-speed-jsdelivr" type="button">复制</button><span class="copied-note" id="copied-bandwagon-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag">二·Win·GitHub raw</span><pre><code id="bandwagon-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-bandwagon-speed-win-raw" type="button">复制</button><span class="copied-note" id="copied-bandwagon-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">二·Mac·GitHub raw</span><pre><code id="bandwagon-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-bandwagon-speed-raw" type="button">复制</button><span class="copied-note" id="copied-bandwagon-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag">三·Win·statically</span><pre><code id="bandwagon-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-bandwagon-speed-win-statically" type="button">复制</button><span class="copied-note" id="copied-bandwagon-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">三·Mac·statically</span><pre><code id="bandwagon-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-bandwagon-speed-statically" type="button">复制</button><span class="copied-note" id="copied-bandwagon-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      </details>
+    </div>
+    <div class="card speed-group-card">
+      <h3>④ Vultr 分组 · 普通 BGP</h3>
+      <p>本地电脑运行，测东京、新加坡、洛杉矶、法兰克福延迟、丢包与下载。官方 Looking Glass 测试 IP + 100MB 下载文件，核实日期 2026-12-29。普通 BGP、非大陆优化；测的是 LG 服务器，不是 VPS 实例。运营商标签：<strong id="vultr-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
+      <p class="cmd-label">Windows PowerShell</p>
+      <pre><code id="vultr-speed-cmd-win"></code></pre>
+      <div class="actions"><button class="btn" id="copy-vultr-speed-win" type="button">复制 Windows 版</button><span class="muted" id="copied-vultr-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <p class="cmd-label">Mac / Linux</p>
+      <pre><code id="vultr-speed-cmd"></code></pre>
+      <div class="actions"><button class="btn" id="copy-vultr-speed" type="button">复制 Mac / Linux 版</button><span class="muted" id="copied-vultr-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <details class="alt"><summary>主地址不通？展开备选命令（jsDelivr / raw / statically）</summary>
+      <div class="alt-row"><span class="alt-tag">一·Win·jsDelivr</span><pre><code id="vultr-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-vultr-speed-win-jsdelivr" type="button">复制</button><span class="copied-note" id="copied-vultr-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">一·Mac·jsDelivr</span><pre><code id="vultr-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-vultr-speed-jsdelivr" type="button">复制</button><span class="copied-note" id="copied-vultr-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag">二·Win·GitHub raw</span><pre><code id="vultr-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-vultr-speed-win-raw" type="button">复制</button><span class="copied-note" id="copied-vultr-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">二·Mac·GitHub raw</span><pre><code id="vultr-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-vultr-speed-raw" type="button">复制</button><span class="copied-note" id="copied-vultr-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag">三·Win·statically</span><pre><code id="vultr-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-vultr-speed-win-statically" type="button">复制</button><span class="copied-note" id="copied-vultr-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">三·Mac·statically</span><pre><code id="vultr-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-vultr-speed-statically" type="button">复制</button><span class="copied-note" id="copied-vultr-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      </details>
+    </div>
+    <div class="card speed-group-card">
+      <h3>⑤ Hetzner 分组 · 普通 BGP</h3>
+      <p>本地电脑运行，测 FSN1、NBG1、HEL1、新加坡延迟、丢包与下载。官方测速主机 + 100MB.bin，核实日期 2026-12-29。普通 BGP、非大陆优化；测的是测速服务器，不是 VPS 实例。运营商标签：<strong id="hetzner-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
+      <p class="cmd-label">Windows PowerShell</p>
+      <pre><code id="hetzner-speed-cmd-win"></code></pre>
+      <div class="actions"><button class="btn" id="copy-hetzner-speed-win" type="button">复制 Windows 版</button><span class="muted" id="copied-hetzner-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <p class="cmd-label">Mac / Linux</p>
+      <pre><code id="hetzner-speed-cmd"></code></pre>
+      <div class="actions"><button class="btn" id="copy-hetzner-speed" type="button">复制 Mac / Linux 版</button><span class="muted" id="copied-hetzner-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <details class="alt"><summary>主地址不通？展开备选命令（jsDelivr / raw / statically）</summary>
+      <div class="alt-row"><span class="alt-tag">一·Win·jsDelivr</span><pre><code id="hetzner-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-hetzner-speed-win-jsdelivr" type="button">复制</button><span class="copied-note" id="copied-hetzner-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">一·Mac·jsDelivr</span><pre><code id="hetzner-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-hetzner-speed-jsdelivr" type="button">复制</button><span class="copied-note" id="copied-hetzner-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag">二·Win·GitHub raw</span><pre><code id="hetzner-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-hetzner-speed-win-raw" type="button">复制</button><span class="copied-note" id="copied-hetzner-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">二·Mac·GitHub raw</span><pre><code id="hetzner-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-hetzner-speed-raw" type="button">复制</button><span class="copied-note" id="copied-hetzner-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag">三·Win·statically</span><pre><code id="hetzner-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-hetzner-speed-win-statically" type="button">复制</button><span class="copied-note" id="copied-hetzner-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag">三·Mac·statically</span><pre><code id="hetzner-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-hetzner-speed-statically" type="button">复制</button><span class="copied-note" id="copied-hetzner-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
       </details>
     </div>
   </div>
@@ -972,6 +1028,15 @@ function buildRacknerdSpeedCommand(opts) {
     + (isp === "telecom" ? "" : " --isp " + cfQuoteFor(win, isp)), opts.mirror);
 }
 
+/* 机房测速通用分组：bandwagon / vultr / hetzner */
+function buildProviderSpeedCommand(flag, opts) {
+  opts = opts || {};
+  var win = cfIsWindows(opts);
+  var isp = cfIsp(opts.isp);
+  return cfDownloadAndRun(win, (win ? "py" : "python3") + " cf-best.py --" + flag
+    + (isp === "telecom" ? "" : " --isp " + cfQuoteFor(win, isp)), opts.mirror);
+}
+
 /* ssh 目标：安全字符（IP / 主机名）直接写，其余单引号包裹，防注入 */
 function cfSshTarget(ip, windows) {
   ip = cfTrim(ip);
@@ -1151,6 +1216,7 @@ var CFForge = {
   buildCfCommand: buildCfCommand,
   buildDmitSpeedCommand: buildDmitSpeedCommand,
   buildRacknerdSpeedCommand: buildRacknerdSpeedCommand,
+  buildProviderSpeedCommand: buildProviderSpeedCommand,
   buildRelayCommand: buildRelayCommand,
   buildRelayUninstallCommand: buildRelayUninstallCommand,
   RANGES_V4: CF_RANGES_V4,
@@ -1261,7 +1327,7 @@ if (typeof document !== "undefined") {
       $("copied-phone-cmd-raw").hidden = true;
       $("copied-phone-cmd-statically").hidden = true;
       $("copied-phone-cmd-win").hidden = true;
-      /* 机房测速 DMIT / RackNerd 双分组与 CF 区共用运营商标签 */
+      /* 机房测速五分组与 CF 区共用运营商标签 */
       $("racknerd-speed-cmd").textContent =
         CFForge.buildRacknerdSpeedCommand({ isp: val("cf-isp") });
       $("racknerd-speed-cmd-win").textContent =
@@ -1293,6 +1359,23 @@ if (typeof document !== "undefined") {
           CFForge.buildDmitSpeedCommand({ isp: val("cf-isp"), platform: "windows", mirror: mirror });
         $("copied-dmit-speed-" + mirror).hidden = true;
         $("copied-dmit-speed-win-" + mirror).hidden = true;
+      });
+      ["bandwagon", "vultr", "hetzner"].forEach(function (key) {
+        $(key + "-speed-cmd").textContent =
+          CFForge.buildProviderSpeedCommand(key, { isp: val("cf-isp") });
+        $(key + "-speed-cmd-win").textContent =
+          CFForge.buildProviderSpeedCommand(key, { isp: val("cf-isp"), platform: "windows" });
+        $(key + "-isp-label").textContent = sel.options[sel.selectedIndex].text;
+        $("copied-" + key + "-speed").hidden = true;
+        $("copied-" + key + "-speed-win").hidden = true;
+        ["jsdelivr", "raw", "statically"].forEach(function (mirror) {
+          $(key + "-speed-cmd-" + mirror).textContent =
+            CFForge.buildProviderSpeedCommand(key, { isp: val("cf-isp"), mirror: mirror });
+          $(key + "-speed-cmd-win-" + mirror).textContent =
+            CFForge.buildProviderSpeedCommand(key, { isp: val("cf-isp"), platform: "windows", mirror: mirror });
+          $("copied-" + key + "-speed-" + mirror).hidden = true;
+          $("copied-" + key + "-speed-win-" + mirror).hidden = true;
+        });
       });
     }
 
@@ -1415,6 +1498,14 @@ if (typeof document !== "undefined") {
     bindCopy("copy-phone-cmd-win", "phone-cmd-win", "copied-phone-cmd-win");
     bindCopy("copy-racknerd-speed", "racknerd-speed-cmd", "copied-racknerd-speed");
     bindCopy("copy-racknerd-speed-win", "racknerd-speed-cmd-win", "copied-racknerd-speed-win");
+    ["bandwagon", "vultr", "hetzner"].forEach(function (key) {
+      bindCopy("copy-" + key + "-speed", key + "-speed-cmd", "copied-" + key + "-speed");
+      bindCopy("copy-" + key + "-speed-win", key + "-speed-cmd-win", "copied-" + key + "-speed-win");
+      ["jsdelivr", "raw", "statically"].forEach(function (mirror) {
+        bindCopy("copy-" + key + "-speed-" + mirror, key + "-speed-cmd-" + mirror, "copied-" + key + "-speed-" + mirror);
+        bindCopy("copy-" + key + "-speed-win-" + mirror, key + "-speed-cmd-win-" + mirror, "copied-" + key + "-speed-win-" + mirror);
+      });
+    });
     bindCopy("copy-dmit-speed", "dmit-speed-cmd", "copied-dmit-speed");
     bindCopy("copy-dmit-speed-win", "dmit-speed-cmd-win", "copied-dmit-speed-win");
     bindCopy("copy-relay", "relay-cmd", "copied-relay");

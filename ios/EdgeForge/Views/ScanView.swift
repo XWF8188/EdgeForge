@@ -51,7 +51,8 @@ struct ScanView: View {
                     }
                 }
 
-                Section("端口（CF 官方 HTTPS 端口，IPv6 同套）") {
+                Section {
+
                     // 胶囊多选网格：六端口一行排开，不占长列表
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 64),
                                                  spacing: 8)],
@@ -64,6 +65,18 @@ struct ScanView: View {
                         }
                     }
                     .padding(.vertical, 2)
+                } header: {
+                    HStack {
+                        Text("端口（已选 \(selectedPorts.count)/\(CFScanData.httpsPorts.count)，CF 官方 HTTPS 端口，IPv6 同套）")
+                        Spacer()
+                        Button(selectedPorts.count == CFScanData.httpsPorts.count
+                               ? "清空" : "全选") {
+                            selectedPorts =
+                                selectedPorts.count == CFScanData.httpsPorts.count
+                                ? [] : Set(CFScanData.httpsPorts)
+                        }
+                        .font(.footnote)
+                    }
                 }
 
                 Section {
@@ -365,7 +378,7 @@ struct ScanView: View {
             return "域名格式不对，应形如 tunnel.example.com"
         }
         if selectedPorts.isEmpty {
-            return "至少选一个端口"
+            return "未选端口：请至少选一个端口后再开始扫描（不会用默认端口代替）"
         }
         if selectedRegions.isEmpty {
             return "至少选一个地区"
@@ -374,6 +387,11 @@ struct ScanView: View {
     }
 
     private func startScan() {
+        // 端口清空后不静默用旧值/默认：无端口直接报错不扫。
+        guard !selectedPorts.isEmpty else {
+            validationMessage = "未选端口：请至少选一个端口后再开始扫描（不会用默认端口代替）"
+            return
+        }
         savedToHistory = false
         copiedText = nil
         regionExpandedOverride = [:]

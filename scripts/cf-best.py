@@ -3,7 +3,7 @@
 """
 cf-best.py — EdgeForge 测速脚本（Python 3 标准库，Windows/macOS/Linux 通用）
 
-三个模式：
+六个模式：
   1) CF 多地区优选（默认）：扫 Cloudflare 官方 IPv4 段，按实际落点机房（colo）
      分组排名（日本首选，另有韩国/香港/台湾/新加坡/荷兰/德国/英国/法国/美国/加拿大/澳大利亚，共十二地区），输出优选 IP 名单报告。
      原理：优选 IP 必须是 CF 官方 IP；节点地址填 IP，SNI/Host 填你的隧道域名。
@@ -18,6 +18,13 @@ cf-best.py — EdgeForge 测速脚本（Python 3 标准库，Windows/macOS/Linux
      DC-03（主推）/ 洛杉矶 DC-02 / 圣何塞 / 西雅图四机房 Looking Glass 服务器的
      延迟、丢包与下载速度，帮选机房。普通 BGP、非大陆优化，延迟 160-190ms
      量级仅参考；测的是 Looking Glass 服务器，近似机房网络，不是 VPS 实例。
+  4) BandwagonHost 搬瓦工机房测速（--bandwagon）：无公开 Looking Glass
+     （官方 LG 在 KiwiVM 登录后），测试 IP 为第三方目录一致记载、线路口径
+     非官方承诺；无公开下载测速文件，只测延迟。
+  5) Vultr 机房测速（--vultr）：官方 Looking Glass 测试 IP + 100MB 下载
+     文件，普通 BGP、非大陆优化。
+  6) Hetzner 机房测速（--hetzner）：官方测速主机 + 100MB.bin 下载文件，
+     普通 BGP、非大陆优化。
 
 提醒：测速时关掉代理/VPN（否则测的是代理线路）；晚高峰（20:30-23:00）测最准；
 电信、联通要分开测两份名单。优选 IP 会随 CF 路由变化失效，建议定期重测。
@@ -55,7 +62,7 @@ import sys
 import time
 import urllib.request
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 
 # ---------------------------------------------------------------------------
 # 基础数据
@@ -171,6 +178,45 @@ RACKNERD_TARGETS = [
      "普通 BGP，非大陆优化"),
     ("西雅图", "192.3.253.2", "lg-sea.racknerd.com",
      "普通 BGP，非大陆优化"),
+]
+
+# BandwagonHost 搬瓦工（无公开 Looking Glass，官方 LG 在 KiwiVM 登录后；
+# 下表测试 IP 为第三方目录一致记载、无官方归属依据，结果不代表官方
+# 机房延迟，核实日期 2026-12-29，线路口径为
+# 目录记载、非官方承诺；无公开下载测速文件，只测延迟。）
+# 每项：(label, ip, note)
+BANDWAGON_TARGETS = [
+    ("洛杉矶 DC6", "162.244.241.102", "目录记载 CN2 GIA-E 线路（非官方承诺）"),
+    ("洛杉矶 DC9", "65.49.131.102", "目录记载 CN2 GIA + CMIN2（非官方承诺）"),
+    ("大阪 SoftBank", "178.157.60.1", "目录记载日本软银直连（非官方承诺）"),
+    ("香港 HK8", "93.179.125.1", "目录记载三网 CN2 GIA 回程（非官方承诺）"),
+]
+
+# Vultr 官方 Looking Glass（*-ping.vultr.com）公开测试 IP 与 100MB 下载
+# 文件（vultr.com.100MB.bin），核实日期 2026-12-29。普通 BGP、非大陆优化。
+# 每项：(label, ip, download_url, note)
+VULTR_TARGETS = [
+    ("东京", "108.61.201.151",
+     "https://hnd-jp-ping.vultr.com/vultr.com.100MB.bin", "普通 BGP，非大陆优化"),
+    ("新加坡", "45.32.100.168",
+     "https://sgp-ping.vultr.com/vultr.com.100MB.bin", "普通 BGP，非大陆优化"),
+    ("洛杉矶", "108.61.219.200",
+     "https://lax-ca-us-ping.vultr.com/vultr.com.100MB.bin", "普通 BGP，非大陆优化"),
+    ("法兰克福", "108.61.210.117",
+     "https://fra-de-ping.vultr.com/vultr.com.100MB.bin", "普通 BGP，非大陆优化"),
+]
+
+# Hetzner 官方测速主机（*-speed.hetzner.com）与 100MB.bin 下载文件，
+# 核实日期 2026-12-29（官方文档 + DNS + Range 实测）。普通 BGP、非大陆优化。
+HETZNER_TARGETS = [
+    ("法尔肯施泰因 FSN1", "78.46.170.2",
+     "https://fsn1-speed.hetzner.com/100MB.bin", "普通 BGP，非大陆优化"),
+    ("纽伦堡 NBG1", "78.47.119.196",
+     "https://nbg1-speed.hetzner.com/100MB.bin", "普通 BGP，非大陆优化"),
+    ("赫尔辛基 HEL1", "95.217.255.81",
+     "https://hel1-speed.hetzner.com/100MB.bin", "普通 BGP，非大陆优化"),
+    ("新加坡 SIN", "5.223.7.195",
+     "https://sin-speed.hetzner.com/100MB.bin", "普通 BGP，非大陆优化"),
 ]
 
 # Cloudflare 支持的 HTTPS 端口（官方公布的六个）。同一 IP 不同端口在运营商处
@@ -881,6 +927,116 @@ def run_racknerd(args):
                      "method": method, "speed_mbps": speed})
     return build_racknerd_report(rows, args.isp, now=now)
 
+def provider_download_speed(url, nbytes=2_000_000, timeout=15.0):
+    """从官方测速文件用 Range 只下约 nbytes 算 Mbps，失败返回 None。"""
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "cf-best/%s" % __version__,
+        "Range": "bytes=0-%d" % (nbytes - 1),
+    })
+    start = time.perf_counter()
+    got = 0
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) not in (200, 206):
+                return None
+            while got < nbytes:
+                if time.perf_counter() - start > timeout:
+                    break
+                chunk = resp.read(min(65536, nbytes - got))
+                if not chunk:
+                    break
+                got += len(chunk)
+    except Exception:
+        return None
+    elapsed = time.perf_counter() - start
+    if got < 100_000 or elapsed <= 0:
+        return None
+    return got * 8 / elapsed / 1_000_000.0
+
+
+def build_provider_report(provider, rows, isp, source_note, line_note,
+                          has_download, now=None):
+    """纯函数：通用机房测速报告（BandwagonHost/Vultr/Hetzner）。"""
+    now = now or datetime.datetime.now()
+    ok = [r for r in rows if r.get("avg") is not None]
+    ok.sort(key=lambda r: (r.get("loss") or 0, r["avg"]))
+    out = ["# %s 机房测速报告" % provider, "",
+           "- 脚本版本：EdgeForge cf-best %s" % __version__,
+           "- 时间：%s" % now.strftime("%Y-%m-%d %H:%M:%S"),
+           "- 运营商标签：%s" % isp,
+           "- 测试 IP 来源：%s" % source_note,
+           "- 说明：%s%s" % (line_note,
+                              "下载为官方测速文件用 Range 只下约 2MB，失败显示 -。"
+                              if has_download else "无公开下载测速文件，只测延迟。"),
+           ""]
+    if has_download:
+        out.append("| 机房 | 测试 IP | 平均延迟 ms | 丢包 % | 下载 Mbps | 线路说明 |")
+        out.append("|---|---|---|---|---|---|")
+    else:
+        out.append("| 机房 | 测试 IP | 平均延迟 ms | 丢包 % | 线路说明 |")
+        out.append("|---|---|---|---|---|")
+    for r in rows:
+        avg = "%.0f" % r["avg"] if r.get("avg") is not None else "测不通"
+        loss = "%.0f" % r["loss"] if r.get("loss") is not None else "-"
+        if has_download:
+            speed = ("%.1f" % r["speed_mbps"] if r.get("speed_mbps") else "-")
+            out.append("| %s | %s | %s | %s | %s | %s |"
+                       % (r["label"], r["ip"], avg, loss, speed, r["note"]))
+        else:
+            out.append("| %s | %s | %s | %s | %s |"
+                       % (r["label"], r["ip"], avg, loss, r["note"]))
+    out.append("")
+    if ok:
+        best = ok[0]
+        out.append("建议：本次 %s 下 %s 表现最好（平均 %.0f ms、丢包 %s%%）。"
+                   "买机前建议晚高峰再测一轮确认。"
+                   % (isp, best["label"], best["avg"],
+                      ("%.0f" % best["loss"])
+                      if best.get("loss") is not None else "?"))
+    else:
+        out.append("全部测不通：请确认已关代理；测试 IP 可能已变更，"
+                   "测不通不等于机房不通（目标可能只回 ping）。")
+    out.append("")
+    return "\n".join(out)
+
+
+def run_provider(args, provider, targets, source_note, line_note):
+    """通用机房测速：targets 每项 (label, ip, download_url或None, note)
+    或 (label, ip, note)（无下载）。ping 优先、TCP 降级。"""
+    now = datetime.datetime.now()
+    has_download = any(len(t) == 4 and t[2] for t in targets)
+    print("%s 机房测速（%s）" % (provider, source_note))
+    print("提醒：关代理、晚高峰测最准；电信/联通/移动分开测。%s" % line_note)
+    rows = []
+    for target in targets:
+        if len(target) == 4:
+            label, ip, download_url, note = target
+        else:
+            label, ip, note = target
+            download_url = None
+        print("测 %s %s（%s）…" % (label, ip, note))
+        avg, loss = ping_host(ip, args.ping_count)
+        method = "ping"
+        if avg is None:
+            avg, loss = tcp_probe(ip)
+            method = "TCP 连接（ping 无结果降级）"
+        if avg is not None:
+            print("  平均 %.0f ms，丢包 %s%%（%s）"
+                  % (avg, ("%.0f" % loss) if loss is not None else "?", method))
+        else:
+            print("  测不通（%s）" % method)
+        speed = None
+        if download_url:
+            speed = provider_download_speed(download_url)
+            print("  下载 %s（官方测速文件 Range 约 2MB）"
+                  % (("%.1f Mbps" % speed) if speed else "-（下载测速失败）"))
+        rows.append({"label": label, "ip": ip, "note": note, "avg": avg,
+                     "loss": loss, "method": method, "speed_mbps": speed})
+    return build_provider_report(provider, rows, args.isp, source_note,
+                                 line_note, has_download, now=now)
+
+
+
 def build_dmit_report(rows, isp, now=None):
     """纯函数：由 DMIT 四目标测速结果生成 Markdown 报告。
 
@@ -993,7 +1149,7 @@ def prepare_output_path(output="", now=None):
 def parse_args(argv=None):
     """解析参数并填默认值（--phone 时用手机版默认值）。可被单元测试直接调用。"""
     p = argparse.ArgumentParser(
-        description="EdgeForge 测速：CF 多地区优选 IP / DMIT 机房测速 / RackNerd 机房测速。"
+        description="EdgeForge 测速：CF 多地区优选 IP / DMIT / RackNerd / BandwagonHost / Vultr / Hetzner 机房测速。"
                     "测速前请关掉代理，晚高峰测最准。")
     p.add_argument("--version", action="version",
                    version="EdgeForge cf-best %s" % __version__,
@@ -1027,8 +1183,17 @@ def parse_args(argv=None):
                    help="DMIT 机房测速模式（东京 TYO Pro / 香港 HKG Pro / "
                         "洛杉矶 LAX Pro 为 CN2 GIA 优化，洛杉矶 LAX EB 为"
                         "联通 AS9929 + 移动 CMIN2；ping 优先、TCP 降级）")
+    p.add_argument("--bandwagon", action="store_true",
+                   help="BandwagonHost 搬瓦工机房测速（无公开 Looking Glass，"
+                        "测试 IP 第三方目录记载，只测延迟）")
+    p.add_argument("--vultr", action="store_true",
+                   help="Vultr 机房测速（东京/新加坡/洛杉矶/法兰克福，"
+                        "官方 Looking Glass，普通 BGP、非大陆优化）")
+    p.add_argument("--hetzner", action="store_true",
+                   help="Hetzner 机房测速（FSN1/NBG1/HEL1/新加坡，"
+                        "官方测速主机，普通 BGP、非大陆优化）")
     p.add_argument("--ping-count", type=int, default=None,
-                   help="DMIT / RackNerd 模式 ping 包数（默认 10，--phone 时 6）")
+                   help="机房测速模式 ping 包数（默认 10，--phone 时 6）")
     p.add_argument("--phone", action="store_true",
                    help="手机模式（a-Shell mini 等终端 App）：降低并发与抽样量、"
                         "减小测速体积，防发热和被运营商限速，报告更紧凑")
@@ -1056,9 +1221,11 @@ def parse_args(argv=None):
         args.sample_adjusted_from = args.sample
         args.sample = max(40, -(-args.sample // len(args.ports)))
 
-    if args.dmit and args.racknerd:
-        p.error("--dmit 与 --racknerd 不能同时使用，请分开测")
-    if args.ipv6 and (args.dmit or args.racknerd):
+    datacenter_modes = [args.dmit, args.racknerd, args.bandwagon,
+                        args.vultr, args.hetzner]
+    if sum(1 for m in datacenter_modes if m) > 1:
+        p.error("机房测速模式不能同时使用，请分开测")
+    if args.ipv6 and any(datacenter_modes):
         p.error("--ipv6 只用于 CF 优选模式，机房测速不加这个参数")
     try:
         args.isp = normalize_isp(args.isp)
@@ -1089,10 +1256,28 @@ def main(argv=None):
         report = run_dmit(args)
     elif args.racknerd:
         report = run_racknerd(args)
+    elif args.bandwagon:
+        report = run_provider(
+            args, "BandwagonHost", BANDWAGON_TARGETS,
+            "搬瓦工无公开 Looking Glass（官方 LG 在 KiwiVM 登录后），"
+            "测试 IP 为第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟，核实日期 2026-12-29",
+            "线路口径为第三方目录记载、非官方承诺。")
+    elif args.vultr:
+        report = run_provider(
+            args, "Vultr", VULTR_TARGETS,
+            "Vultr 官方 Looking Glass 公开信息，IP 为官方 LG 主机名（*-ping.vultr.com）DNS 解析结果，核实日期 2026-12-29",
+            "普通 BGP、非大陆优化；测的是 Looking Glass 服务器，"
+            "近似机房网络，不是 VPS 实例。")
+    elif args.hetzner:
+        report = run_provider(
+            args, "Hetzner", HETZNER_TARGETS,
+            "Hetzner 官方测速主机公开信息，IP 为官方测速主机名（*-speed.hetzner.com）DNS 解析结果，核实日期 2026-12-29",
+            "普通 BGP、非大陆优化；测的是测速服务器，"
+            "近似机房网络，不是 VPS 实例。")
     else:
         if not args.domain:
             print("错误：CF 优选模式需要 --domain 隧道域名"
-                  "（或加 --dmit 测 DMIT 机房 / --racknerd 测 RackNerd 机房）",
+                  "（或加 --dmit/--racknerd/--bandwagon/--vultr/--hetzner 测机房）",
                   file=sys.stderr)
             return 2
         results, notes = run_cf_scan(args)
