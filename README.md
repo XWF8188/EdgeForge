@@ -95,6 +95,8 @@ IPv6 行是 [地址]:端口，地址填方括号内、端口填方括号后。
 
 支持 Debian / Ubuntu / Alpine、amd64 / arm64。`edgeIP-forge` 查看部署，
 `edgeIP-forge uninstall` 卸载（只删本项目）。NAT 机监听端口用商家映射端口。
+（仓库与 App 名为 EdgeForge；服务器上的命令名/路径/服务名 `edgeIP-forge`
+为已部署兼容保留，不是笔误。）
 
 ## 快速开始
 
