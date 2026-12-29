@@ -221,6 +221,119 @@ final class CFScanDataTests: XCTestCase {
         XCTAssertTrue(report.contains("lg-sea.racknerd.com"))
     }
 
+    // MARK: - trace 分层抽样
+
+    func testStratifiedTraceCandidatesLayerQuotas() {
+        // 300 个候选延迟 1...300，limit=120：三层各 100，配额 60/40/20
+        let candidates = (1...300).map { (key: "k\($0)", latencyMs: Double($0)) }
+        let selected = CFScanData.stratifiedTraceCandidates(
+            candidates: candidates, limit: 120)
+        XCTAssertEqual(selected.count, 120)
+        XCTAssertEqual(Set(selected).count, 120)
+        let latencyOf = Dictionary(uniqueKeysWithValues:
+            candidates.map { ($0.key, $0.latencyMs) })
+        let latencies = selected.compactMap { latencyOf[$0] }
+        XCTAssertEqual(latencies.filter { $0 <= 100 }.count, 60)
+        XCTAssertEqual(latencies.filter { $0 > 100 && $0 <= 200 }.count, 40)
+        XCTAssertEqual(latencies.filter { $0 > 200 }.count, 20)
+        // 输出按延迟升序，且包含高延迟层样本（不是只取最低 120）
+        XCTAssertEqual(latencies, latencies.sorted())
+        XCTAssertTrue(latencies.contains { $0 > 200 })
+    }
+
+    func testStratifiedTraceCandidatesAllWhenFew() {
+        // 候选不足 limit 时全取（按延迟升序）
+        let candidates = [(key: "c", latencyMs: 30.0),
+                          (key: "a", latencyMs: 10.0),
+                          (key: "b", latencyMs: 20.0)]
+        XCTAssertEqual(CFScanData.stratifiedTraceCandidates(
+            candidates: candidates, limit: 120), ["a", "b", "c"])
+        XCTAssertEqual(CFScanData.stratifiedTraceCandidates(
+            candidates: candidates, limit: 3), ["a", "b", "c"])
+        XCTAssertEqual(CFScanData.stratifiedTraceCandidates(
+            candidates: [], limit: 120), [])
+        XCTAssertEqual(CFScanData.stratifiedTraceCandidates(
+            candidates: candidates, limit: 0), [])
+    }
+
+    func testStratifiedTraceCandidatesDeterministicAndShortfall() {
+        // 确定性：输入顺序打乱结果不变；延迟相同按 key 排序
+        let candidates = (1...300).map { (key: "k\($0)", latencyMs: Double($0)) }
+        let forward = CFScanData.stratifiedTraceCandidates(
+            candidates: candidates, limit: 120)
+        let reversed = CFScanData.stratifiedTraceCandidates(
+            candidates: Array(candidates.reversed()), limit: 120)
+        XCTAssertEqual(forward, reversed)
+
+        // 候选略多于 limit 时低层不足配额，缺口补齐后总数仍为 limit
+        let few = (1...130).map { (key: "k\($0)", latencyMs: Double($0)) }
+        let selected = CFScanData.stratifiedTraceCandidates(
+            candidates: few, limit: 120)
+        XCTAssertEqual(selected.count, 120)
+        XCTAssertEqual(Set(selected).count, 120)
+    }
+
+    // MARK: - DMIT
+
+    func testDmitTargets() {
+        let targets = CFScanData.dmitTargets
+        XCTAssertEqual(targets.count, 4)
+        XCTAssertEqual(targets.map(\.label),
+                       ["东京 TYO Pro", "香港 HKG Pro",
+                        "洛杉矶 LAX Pro", "洛杉矶 LAX EB"])
+        XCTAssertEqual(targets.map(\.ip),
+                       ["191.222.210.210", "191.222.216.216",
+                        "179.255.100.100", "154.17.229.24"])
+        XCTAssertEqual(targets[0].note, "回程 CN2 GIA 优化")
+        XCTAssertEqual(targets[1].note, "电信 CN2 GIA / 联通优化 / 移动 CMI")
+        XCTAssertEqual(targets[2].note, "三网回程强制 CN2 GIA")
+        XCTAssertEqual(targets[3].note, "联通 AS9929 + 移动 CMIN2（电信跨网）")
+        // 端口链 443→80→22（EB 真机 443/80 不通后扩 22）
+        XCTAssertEqual(CFScanData.dmitProbePorts, [443, 80, 22])
+    }
+
+    func testBuildDmitReport() {
+        let results = [
+            CFScanData.DmitResult(target: CFScanData.dmitTargets[0],
+                                  avgMs: 52, failurePercent: 0),
+            // LAX EB 测不通：报告须带「不等于机房不通」标注
+            CFScanData.DmitResult(target: CFScanData.dmitTargets[3],
+                                  avgMs: nil, failurePercent: 100),
+        ]
+        let report = CFScanData.buildDmitReport(
+            results: results, isp: "电信",
+            now: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(report.contains("# DMIT 机房测速报告"))
+        XCTAssertTrue(report.contains("lg.dmit.sh"))
+        XCTAssertTrue(report.contains("核实日期 2026-12-24"))
+        XCTAssertTrue(report.contains("TCP 连接测时近似"))
+        XCTAssertTrue(report.contains("非 ping"))
+        XCTAssertTrue(report.contains("端口链 443→80→22"))
+        XCTAssertTrue(report.contains("22 是常见开放端口"))
+        XCTAssertTrue(report.contains("只测延迟"))
+        XCTAssertFalse(report.contains("下载 Mbps"))
+        XCTAssertTrue(report.contains("东京 TYO Pro"))
+        XCTAssertTrue(report.contains("回程 CN2 GIA 优化"))
+        XCTAssertTrue(report.contains("测不通"))
+        XCTAssertTrue(report.contains(CFScanData.dmitUnreachableNote))
+        XCTAssertTrue(report.contains("不等于机房不通"))
+        XCTAssertTrue(report.contains("建议：本次 电信 下 东京 TYO Pro 表现最好"))
+        XCTAssertTrue(report.contains("晚高峰"))
+    }
+
+    func testBuildDmitReportAllFailed() {
+        let results = CFScanData.dmitTargets.map {
+            CFScanData.DmitResult(target: $0, avgMs: nil,
+                                  failurePercent: 100)
+        }
+        let report = CFScanData.buildDmitReport(
+            results: results, isp: "电信",
+            now: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(report.contains("全部测不通"))
+        XCTAssertTrue(report.contains("lg.dmit.sh 查最新测试地址"))
+        XCTAssertTrue(report.contains(CFScanData.dmitUnreachableNote))
+    }
+
     // MARK: - trace 解析
 
     func testParseColo() {

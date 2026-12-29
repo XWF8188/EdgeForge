@@ -4,7 +4,7 @@ import Foundation
 /// 全部移植自 scripts/cf-best.py（权威逻辑），口径保持一致；
 /// 本文件不做任何网络 IO，可直接单测。
 enum CFScanData {
-    static let version = "0.1.1"
+    static let version = "0.1.2"
 
     /// Cloudflare 官方 IPv4 段（内置兜底；启动时尝试从官网更新，照抄脚本）
     static let builtinRanges = [
@@ -204,6 +204,51 @@ enum CFScanData {
             }
         }
         return targets
+    }
+
+    /// trace 候选分层抽样（v0.1.2）：只取延迟最低的一批时，落点往往全挤在
+    /// 同一地区（真机实测多数地区无落点），稀有地区 IP 延迟稍高就被截掉。
+    /// 改为按延迟排序后分低/中/高三层（各占候选的三分之一），按约 3:2:1
+    /// 取样（limit=120 时即 60/40/20），层内等距抽取铺开延迟范围；
+    /// 某层不足配额时，缺口按延迟从低到高从未选中者补齐。
+    /// 输入 key 须唯一；输出按延迟升序。纯逻辑、确定性（延迟相同按 key
+    /// 排序），可单测。候选数不超过 limit 时全取。
+    static func stratifiedTraceCandidates(
+        candidates: [(key: String, latencyMs: Double)], limit: Int
+    ) -> [String] {
+        guard limit > 0, !candidates.isEmpty else { return [] }
+        let sorted = candidates.sorted { lhs, rhs in
+            if lhs.latencyMs != rhs.latencyMs {
+                return lhs.latencyMs < rhs.latencyMs
+            }
+            return lhs.key < rhs.key
+        }
+        guard sorted.count > limit else { return sorted.map(\.key) }
+        guard limit >= 3 else { return sorted.prefix(limit).map(\.key) }
+
+        // 三层边界与配额：低层 limit/2、中层 limit/3、高层取余数
+        // （limit=120 → 60/40/20）。
+        let layerBounds = [(0, sorted.count / 3),
+                           (sorted.count / 3, sorted.count * 2 / 3),
+                           (sorted.count * 2 / 3, sorted.count)]
+        let quotas = [limit / 2, limit / 3, limit - limit / 2 - limit / 3]
+        var selected = Set<String>()
+        for (bounds, quota) in zip(layerBounds, quotas) {
+            let layer = Array(sorted[bounds.0..<bounds.1])
+            let take = min(quota, layer.count)
+            guard take > 0 else { continue }
+            // 层内等距抽取：下标 floor(i * 层大小 / take)，铺开整层。
+            for index in 0..<take {
+                selected.insert(layer[index * layer.count / take].key)
+            }
+        }
+        // 某层不足配额留下的缺口：按延迟从低到高补未选中者。
+        if selected.count < limit {
+            for candidate in sorted where selected.count < limit {
+                selected.insert(candidate.key)
+            }
+        }
+        return sorted.filter { selected.contains($0.key) }.map(\.key)
     }
 
     /// 落点分布（脚本 landing_distribution）：按地区顺序、其它最后，
@@ -436,6 +481,102 @@ enum CFScanData {
                        + "可去各机房 Looking Glass 页（lg-lax03.racknerd.com、"
                        + "lg-lax02.racknerd.com、lg-sj.racknerd.com、"
                        + "lg-sea.racknerd.com）查最新测试地址。")
+        }
+        out.append("")
+        return out.joined(separator: "\n")
+    }
+
+    // MARK: - DMIT
+
+    /// DMIT 官方公开测试 IP（来源 lg.dmit.sh，核实日期 2026-12-24，
+    /// 测试 IP 可能随商家调整变化）。只测 TCP 延迟：DMIT 未提供
+    /// 下载测速文件，不编造下载数据。
+    struct DmitTarget: Identifiable, Equatable, Sendable {
+        let label: String
+        let ip: String
+        let note: String
+        var id: String { ip }
+    }
+
+    static let dmitTargets: [DmitTarget] = [
+        DmitTarget(label: "东京 TYO Pro", ip: "191.222.210.210",
+                   note: "回程 CN2 GIA 优化"),
+        DmitTarget(label: "香港 HKG Pro", ip: "191.222.216.216",
+                   note: "电信 CN2 GIA / 联通优化 / 移动 CMI"),
+        DmitTarget(label: "洛杉矶 LAX Pro", ip: "179.255.100.100",
+                   note: "三网回程强制 CN2 GIA"),
+        DmitTarget(label: "洛杉矶 LAX EB", ip: "154.17.229.24",
+                   note: "联通 AS9929 + 移动 CMIN2（电信跨网）"),
+    ]
+
+    /// DMIT 探测端口链：443 不通试 80、再不通试 22。22 是常见开放
+    /// 端口（SSH），探测只做 TCP 连接测时、连上即断开，不登录。
+    /// 背景：真机实测 LAX EB 的 443/80 均测不通（IP 为官方现行），
+    /// 故扩到 22 再试；仍不通按 dmitUnreachableNote 如实标注。
+    static let dmitProbePorts = [443, 80, 22]
+
+    /// DMIT 目标测不通时的标注（界面与报告共用）：TCP 测不通不等于
+    /// 机房不通，目标可能只回 ping、不接受 TCP 连接。
+    static let dmitUnreachableNote =
+        "测不通：该目标可能不支持 TCP 探测（如只回 ping），不等于机房不通"
+
+    struct DmitResult: Identifiable, Equatable, Sendable {
+        let target: DmitTarget
+        /// TCP 连接平均耗时 ms；nil = 测不通。注意这是 TCP 近似，不是 ping。
+        let avgMs: Double?
+        /// 失败率 %（TCP 连接失败比例）。
+        let failurePercent: Double
+        var id: String { target.id }
+    }
+
+    /// DMIT 报告：方法注明 TCP 近似、端口链与提前结束口径；
+    /// 有测不通目标时附 dmitUnreachableNote 标注。无下载测速。
+    static func buildDmitReport(results: [DmitResult], isp: String,
+                                now: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        var out: [String] = []
+        out.append("# DMIT 机房测速报告")
+        out.append("")
+        out.append("- 脚本版本：edgeIP-forge cf-best \(version)（iOS App 内置移植）")
+        out.append("- 时间：\(formatter.string(from: now))")
+        out.append("- 运营商标签：\(isp)")
+        out.append("- 测试 IP 来源：lg.dmit.sh 公开信息，核实日期 2026-12-24")
+        out.append("- 方法：TCP 连接测时近似（iOS 无 ICMP ping），非 ping "
+                   + "延迟/丢包，失败率指 TCP 连接失败比例；每目标 6 次，"
+                   + "端口链 443→80→22（22 是常见开放端口，仅 TCP 连接"
+                   + "测时、不登录）；前 3 轮全端口不通则提前结束、"
+                   + "按 100% 失败计。DMIT 未提供下载测速文件，只测延迟。")
+        out.append("")
+        out.append("| 机房 | 测试 IP | 平均延迟 ms（TCP 近似） | 失败 % | 线路 |")
+        out.append("|---|---|---|---|---|")
+        for result in results {
+            let avg = result.avgMs.map { String(format: "%.0f", $0) } ?? "测不通"
+            out.append("| \(result.target.label) | \(result.target.ip) | \(avg) | "
+                       + "\(String(format: "%.0f", result.failurePercent)) | "
+                       + "\(result.target.note) |")
+        }
+        out.append("")
+        if results.contains(where: { $0.avgMs == nil }) {
+            out.append(dmitUnreachableNote + "。")
+            out.append("")
+        }
+        let ok = results.filter { $0.avgMs != nil }.sorted { lhs, rhs in
+            if lhs.failurePercent != rhs.failurePercent {
+                return lhs.failurePercent < rhs.failurePercent
+            }
+            return (lhs.avgMs ?? 0) < (rhs.avgMs ?? 0)
+        }
+        if let best = ok.first, let avg = best.avgMs {
+            out.append("建议：本次 \(isp) 下 \(best.target.label) 表现最好"
+                       + "（TCP 近似平均 \(String(format: "%.0f", avg)) ms、"
+                       + "失败 \(String(format: "%.0f", best.failurePercent))%）。"
+                       + "买机前建议晚高峰再测一轮确认；电信+联通双线优先 Pro 系列"
+                       + "（回程 CN2 GIA），EB 对联通友好但电信跨网，T1 无回国优化。")
+        } else {
+            out.append("全部测不通：请确认已关代理；测试 IP 可能已变更，"
+                       + "可去 lg.dmit.sh 查最新测试地址。")
         }
         out.append("")
         return out.joined(separator: "\n")

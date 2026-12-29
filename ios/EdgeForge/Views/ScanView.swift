@@ -71,7 +71,10 @@ struct ScanView: View {
                     }
                     Text("测速前请关掉代理/VPN，否则测的是代理线路、结果不准；"
                          + "晚高峰测最准，换网络要重测。抽样约 240 个 IP×端口组合"
-                         + "（多端口时自动下调 IP 数防发热）。")
+                         + "（多端口时自动下调 IP 数防发热）；落点探测按延迟分层"
+                         + "抽样约 120 个组合（低/中/高延迟层约 3:2:1），比只测"
+                         + "最低延迟更容易覆盖稀有地区落点，trace 阶段连接数"
+                         + "约翻倍但每连接轻量、可随时取消。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if let validationMessage {

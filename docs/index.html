@@ -3,25 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>edgeIP-forge — CF 多地区优选 + 中转 / 自建反代</title>
-<meta name="description" content="填参数生成本地命令：在本地电脑上扫 Cloudflare 官方 IP 段，按日本/韩国/香港/台湾/新加坡/荷兰/德国/美国分组优选；另含任意 VPS 中转、自建 CF 反代与 RackNerd 四机房测速命令。">
+<title>edgeIP-forge — EdgeForge App / CF 优选 / DMIT + RackNerd 机房测速 / 中转反代</title>
+<meta name="description" content="iOS App「EdgeForge」下载与命令生成器：CF 多地区优选、DMIT（CN2 GIA 优化）与 RackNerd（普通 BGP）双分组机房测速、中转 / 自建反代部署。填参数复制命令，本地电脑或自己服务器上运行。">
+<link rel="icon" type="image/png" href="app-icon.png">
+<link rel="apple-touch-icon" href="app-icon.png">
 <script>
   (function(){try{var t=localStorage.getItem('cf-theme');if(t==='light'||t==='dark'||t==='auto')document.documentElement.dataset.theme=t;}catch(e){}})();
 </script>
 <style>
-  :root{--bg:#eef1ea;--surface:#fbfcfa;--surface2:#f0f3ec;--ink:#141a12;--muted:#5f6a5c;
-    --accent:#4d7c0f;--accent-bright:#65a30d;--on-accent:#f7fee7;--border:#d8ded2;
-    --code-bg:#10150e;--code-ink:#d9f99d;--grid:rgba(20,26,18,.055);
-    --glow:rgba(101,163,13,.14);--shadow:0 10px 28px rgba(30,45,20,.08);color-scheme:light;--wrap:min(1240px,calc(100% - 8vw));--pad:1rem;--gap:.7rem;--r-lg:12px;--r-md:10px;--r-sm:8px}
-  :root[data-theme="dark"]{--bg:#0a0e0c;--surface:#111613;--surface2:#161c18;--ink:#e6ede4;
-    --muted:#8b978c;--accent:#a3e635;--accent-bright:#bef264;--on-accent:#131a05;--border:#232b25;
-    --code-bg:#070a08;--code-ink:#bef264;--grid:rgba(163,230,53,.05);
-    --glow:rgba(163,230,53,.10);--shadow:0 14px 34px rgba(0,0,0,.45);color-scheme:dark}
+<style>
+  :root{--bg:#f5f5f7;--surface:#ffffff;--surface2:#f2f2f7;--ink:#1c1c1e;--muted:#636366;
+    --accent:#c65300;--accent-bright:#f26d00;--on-accent:#ffffff;--border:#d9d9de;
+    --code-bg:#211914;--code-ink:#ffd7ad;--grid:rgba(28,28,30,.04);
+    --glow:rgba(242,109,0,.16);--shadow:0 6px 20px rgba(28,28,30,.07);color-scheme:light;--wrap:min(1240px,calc(100% - 8vw));--pad:1rem;--gap:.7rem;--r-lg:18px;--r-md:16px;--r-sm:12px}
+  :root[data-theme="dark"]{--bg:#000000;--surface:#1c1c1e;--surface2:#2c2c2e;--ink:#f5f5f7;
+    --muted:#aeaeb2;--accent:#ff8a2a;--accent-bright:#f26d00;--on-accent:#241203;--border:#3a3a3c;
+    --code-bg:#0d0b09;--code-ink:#ffcf9e;--grid:rgba(255,138,42,.05);
+    --glow:rgba(242,109,0,.22);--shadow:0 10px 28px rgba(0,0,0,.5);color-scheme:dark}
   @media (prefers-color-scheme:dark){
-    :root[data-theme="auto"]{--bg:#0a0e0c;--surface:#111613;--surface2:#161c18;--ink:#e6ede4;
-      --muted:#8b978c;--accent:#a3e635;--accent-bright:#bef264;--on-accent:#131a05;--border:#232b25;
-      --code-bg:#070a08;--code-ink:#bef264;--grid:rgba(163,230,53,.05);
-      --glow:rgba(163,230,53,.10);--shadow:0 14px 34px rgba(0,0,0,.45);color-scheme:dark}
+    :root[data-theme="auto"]{--bg:#000000;--surface:#1c1c1e;--surface2:#2c2c2e;--ink:#f5f5f7;
+      --muted:#aeaeb2;--accent:#ff8a2a;--accent-bright:#f26d00;--on-accent:#241203;--border:#3a3a3c;
+      --code-bg:#0d0b09;--code-ink:#ffcf9e;--grid:rgba(255,138,42,.05);
+      --glow:rgba(242,109,0,.22);--shadow:0 10px 28px rgba(0,0,0,.5);color-scheme:dark}
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
@@ -83,11 +86,10 @@
   .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);align-items:start}
   .side{display:grid;gap:var(--gap);min-width:0}
   .side .card{margin:0}
-  /* 模块二（按草图）：上部署表单整宽、中左部署命令右卸载等宽、下注意整宽；
-     RackNerd 卡在表单下方整宽。移动端单列：RackNerd→表单→部署命令→卸载→注意。 */
+  /* 中转部署区：上部署表单整宽、中左部署命令右卸载等宽、下注意整宽。
+     移动端单列：表单→部署命令→卸载→注意（编号顺序不倒挂）。 */
   .layout-relay{grid-template-columns:minmax(0,1fr);align-items:stretch;
-    grid-template-areas:"racknerd" "form" "deploy" "uninstall" "explain"}
-  .layout-relay>.relay-racknerd-card{grid-area:racknerd;margin:0}
+    grid-template-areas:"form" "deploy" "uninstall" "explain"}
   .layout-relay>.relay-form-card{grid-area:form;margin:0}
   .layout-relay>.relay-deploy-card{grid-area:deploy;margin:0}
   .layout-relay>.relay-uninstall-card{grid-area:uninstall;margin:0}
@@ -107,7 +109,7 @@
     #form-relay #fields-relay .field:last-child{grid-column:1/-1}
   }
   @media (min-width:1024px){
-    /* 模块一上下两排共用同一列宽：左表单/右命令与手机一键/手机脚本分界竖线对齐 */
+    /* CF 区上下两排共用同一列宽：左表单/右命令与手机一键/手机脚本分界竖线对齐 */
     .layout,.phone-grid{grid-template-columns:minmax(0,1fr) minmax(23rem,.92fr)}
     /* 横向对齐：上下两排左右卡等高，顶边/底边齐平；卡内 flex 把底部元素推到底，
        空白留在中间。等高后右栏不再 sticky（与拉伸冲突）。 */
@@ -123,7 +125,7 @@
     .phone-grid>.card:first-child>.actions{margin-top:auto}
     .phone-grid>.card:last-child>.hint:last-child{margin-top:auto}
     .layout-relay{grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-      grid-template-areas:"form form" "racknerd racknerd" "deploy uninstall" "explain explain"}
+      grid-template-areas:"form form" "deploy uninstall" "explain explain"}
     #form-relay{grid-template-columns:repeat(3,minmax(0,1fr))}
     /* 并排时两卡命令框等高（容 5 行，超长框内滚动），按钮/备选下拉齐平 */
     .relay-deploy-card>pre,.relay-uninstall-card>pre{
@@ -196,9 +198,9 @@
   table.rank th{color:var(--muted);font-size:.76rem;letter-spacing:.06em}
   ol.mini-steps{margin:.4rem 0;padding-left:1.25rem;font-size:.92rem;line-height:1.8}
   @media (max-width:820px){.phone-grid{grid-template-columns:1fr}}
-  /* 模块一上下两排共用同一列宽（>820px 全部双列断点）：左表单/右命令与
+  /* CF 区上下两排共用同一列宽（>820px 全部双列断点）：左表单/右命令与
      手机一键/手机脚本分界竖线严格对齐。此块必须排在 .phone-grid 基础
-     定义之后，否则同权重后写的基础定义会覆盖列宽（绿线错位根源）。
+     定义之后，否则同权重后写的基础定义会覆盖列宽（分界线错位根源）。
      横向等高同步生效：两排左右卡顶边/底边齐平，底部元素推到底。 */
   @media (min-width:821px){
     .layout,.phone-grid{grid-template-columns:minmax(0,1fr) minmax(23rem,.92fr);
@@ -213,7 +215,7 @@
   footer{border-top:1px solid var(--border);width:var(--wrap);margin:0 auto;
     padding:1rem 0 2rem;color:var(--muted);font-size:.85rem}
   footer a{color:var(--accent);font-weight:600;text-decoration:none}
-  /* 模块大框：模块一/二各自框起来，标题在框内顶部 */
+  /* 分区大框：各区各自框起来，标题在框内顶部 */
   .module-box{border:1px solid color-mix(in srgb,var(--accent) 38%,var(--border));
     background:color-mix(in srgb,var(--surface2) 62%,transparent);
     border-radius:var(--r-lg);padding:var(--pad);margin:0 0 1rem}
@@ -264,122 +266,38 @@
     .btn,.region{transition:none}.btn:hover{transform:none}
   }
 
-  /* ===== Liquid Glass（iOS 27 磨砂玻璃）材质层 ===== */
-  :root{--accent:#0066d6;--accent-bright:#0a84ff;--on-accent:#fff;
-    --ink:#10131f;--muted:#4c5468;--border:rgba(255,255,255,.55);
-    --glass:rgba(255,255,255,.46);--glass-strong:rgba(255,255,255,.62);
-    --glass-soft:rgba(255,255,255,.30);--glass-border:rgba(255,255,255,.65);
-    --glass-hi:rgba(255,255,255,.85);--glass-lo:rgba(90,110,180,.14);
-    --code-bg:rgba(13,18,38,.78);--code-ink:#a5f3c8;
-    --glow:rgba(10,132,255,.22);--r-lg:24px;--r-md:20px;--r-sm:14px;
-    --shadow:0 18px 44px rgba(52,72,160,.18),0 4px 14px rgba(52,72,160,.10)}
-  :root[data-theme="dark"]{--accent:#64d2ff;--accent-bright:#bf5af2;--on-accent:#071018;
-    --ink:#f2f5ff;--muted:#a9b4d0;--border:rgba(255,255,255,.16);
-    --glass:rgba(28,34,58,.44);--glass-strong:rgba(36,44,72,.58);
-    --glass-soft:rgba(28,34,58,.30);--glass-border:rgba(255,255,255,.20);
-    --glass-hi:rgba(255,255,255,.32);--glass-lo:rgba(0,0,0,.28);
-    --code-bg:rgba(5,8,20,.72);--code-ink:#8ef0b3;--glow:rgba(100,210,255,.26);
-    --shadow:0 20px 48px rgba(0,0,0,.45),0 4px 16px rgba(0,0,0,.32)}
-  @media (prefers-color-scheme:dark){
-    :root[data-theme="auto"]{--accent:#64d2ff;--accent-bright:#bf5af2;--on-accent:#071018;
-      --ink:#f2f5ff;--muted:#a9b4d0;--border:rgba(255,255,255,.16);
-      --glass:rgba(28,34,58,.44);--glass-strong:rgba(36,44,72,.58);
-      --glass-soft:rgba(28,34,58,.30);--glass-border:rgba(255,255,255,.20);
-      --glass-hi:rgba(255,255,255,.32);--glass-lo:rgba(0,0,0,.28);
-      --code-bg:rgba(5,8,20,.72);--code-ink:#8ef0b3;--glow:rgba(100,210,255,.26);
-      --shadow:0 20px 48px rgba(0,0,0,.45),0 4px 16px rgba(0,0,0,.32)}
-  }
-  body{background:#dfe9fb}
-  :root[data-theme="dark"] body{background:#0a0e22}
-  @media (prefers-color-scheme:dark){:root[data-theme="auto"] body{background:#0a0e22}}
-  /* 彩色光晕背景 + 细噪点，玻璃透出颜色 */
-  body::before{background:
-      radial-gradient(56rem 34rem at 8% -8%,rgba(64,156,255,.55),transparent 62%),
-      radial-gradient(50rem 32rem at 92% 2%,rgba(191,90,242,.42),transparent 62%),
-      radial-gradient(46rem 36rem at 78% 88%,rgba(255,105,180,.34),transparent 64%),
-      radial-gradient(52rem 38rem at 6% 96%,rgba(45,212,191,.40),transparent 64%),
-      linear-gradient(160deg,#e8f1ff 0%,#e6e4fb 46%,#fbe9f3 100%)}
-  :root[data-theme="dark"] body::before{background:
-      radial-gradient(56rem 34rem at 8% -8%,rgba(10,90,220,.50),transparent 62%),
-      radial-gradient(50rem 32rem at 92% 2%,rgba(130,50,220,.44),transparent 62%),
-      radial-gradient(46rem 36rem at 78% 88%,rgba(200,40,120,.30),transparent 64%),
-      radial-gradient(52rem 38rem at 6% 96%,rgba(0,150,150,.34),transparent 64%),
-      linear-gradient(160deg,#0a1030 0%,#120e2e 48%,#1c0a26 100%)}
-  @media (prefers-color-scheme:dark){:root[data-theme="auto"] body::before{background:
-      radial-gradient(56rem 34rem at 8% -8%,rgba(10,90,220,.50),transparent 62%),
-      radial-gradient(50rem 32rem at 92% 2%,rgba(130,50,220,.44),transparent 62%),
-      radial-gradient(46rem 36rem at 78% 88%,rgba(200,40,120,.30),transparent 64%),
-      radial-gradient(52rem 38rem at 6% 96%,rgba(0,150,150,.34),transparent 64%),
-      linear-gradient(160deg,#0a1030 0%,#120e2e 48%,#1c0a26 100%)}}
-  body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E")}
-  /* 玻璃材质：半透明 + blur/saturate + 高光描边（上亮下暗）+ 内高光 + 柔影 */
-  .card,.module-box,.note-box,.stats,ol.steps li,.notice,fieldset,details.alt{
-    background:var(--glass);
-    -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
-    border:1px solid var(--glass-border);border-top-color:var(--glass-hi);
-    box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-lo),var(--shadow)}
-  .module-box{background:var(--glass-soft)}
-  .note-box{background:color-mix(in srgb,var(--accent) 10%,var(--glass))}
-  .topbar{background:var(--glass);
-    -webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);
-    border-bottom:1px solid var(--glass-border);
-    box-shadow:inset 0 -1px 0 var(--glass-lo),0 10px 30px rgba(40,60,140,.12)}
-  .brand-mark{border-radius:10px;color:#fff;
-    background:linear-gradient(140deg,#0a84ff,#bf5af2);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 16px rgba(90,80,240,.35)}
-  .theme-switch{border-radius:999px;background:var(--glass-soft);
-    -webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);
-    border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-hi)}
+  /* ===== v0.1.2 轻量系统风（与 App 同风格：橙色强调 #f26d00 系、圆角卡片、系统字体） ===== */
+  body::before{background:radial-gradient(720px 320px at 82% -80px,var(--glow),transparent 70%)}
+  .brand-icon{width:32px;height:32px;border-radius:8px;flex:none;display:block}
+  .theme-switch{border-radius:999px}
   .theme-switch button{border-radius:999px}
-  .theme-switch button[aria-pressed="true"]{background:var(--glass-strong);color:var(--ink);
-    box-shadow:inset 0 1px 0 var(--glass-hi),0 3px 10px rgba(50,70,150,.22)}
-  .stats>div{border-right-color:var(--glass-border)}
-  h2{border-left:0;padding-left:0}
-  .module-box>.lead{padding-left:0}
-  .hero h1 em{background:linear-gradient(92deg,#0a84ff,#bf5af2 70%,#ff6482);
-    -webkit-background-clip:text;background-clip:text;color:transparent}
-  .badge{border-radius:999px;border-color:var(--glass-border);background:var(--glass-soft);
-    -webkit-backdrop-filter:blur(12px) saturate(170%);backdrop-filter:blur(12px) saturate(170%)}
-  input,select{background:var(--glass-soft);
-    -webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);
-    border:1px solid var(--glass-border);border-radius:var(--r-sm);
-    box-shadow:inset 0 1px 0 var(--glass-hi)}
-  input:focus,select:focus{border-color:var(--accent);
-    box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 4px var(--glow)}
-  .region{background:color-mix(in srgb,var(--accent) 14%,var(--glass));border:1px solid color-mix(in srgb,var(--accent) 55%,var(--glass-border));border-radius:16px;
-    -webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);
-    box-shadow:inset 0 1px 0 var(--glass-hi);transition:all .18s}
-  .region:hover{border-color:var(--accent);transform:translateY(-1px)}
-  .region:has(input:checked){background:color-mix(in srgb,var(--accent) 26%,var(--glass));
-    border-color:var(--accent);
-    box-shadow:inset 0 1px 0 var(--glass-hi),0 0 0 1px var(--accent),0 8px 22px var(--glow)}
-  pre{background:var(--code-bg);border:1px solid rgba(255,255,255,.18);border-radius:16px;
-    -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.35),0 12px 28px rgba(10,16,50,.28)}
-  p code,li code,.hint code{background:var(--glass-soft);border:1px solid var(--glass-border);
-    border-radius:7px}
-  .btn{border-radius:999px;color:#fff;
-    background:linear-gradient(180deg,color-mix(in srgb,var(--accent-bright) 88%,#fff),var(--accent));
-    border:1px solid rgba(255,255,255,.45);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(0,0,0,.14),0 10px 24px var(--glow)}
-  .btn:hover{filter:brightness(1.07);transform:translateY(-1px)}
-  .btn-mini{border-radius:999px}
-  .notice{border-left:1px solid var(--glass-border);border-radius:16px}
-  .progress{background:var(--glass-soft);border-color:var(--glass-border)}
-  .progress i{background:linear-gradient(90deg,#0a84ff,#bf5af2)}
-  table.rank th,table.rank td{border-bottom-color:var(--glass-border)}
-  footer{border-top-color:var(--glass-border)}
-  /* 不支持 backdrop-filter 时加深底色兜底，保证可读 */
-  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-    .card,.module-box,.note-box,.stats,ol.steps li,.notice,fieldset,details.alt,.topbar{
-      background:var(--glass-strong)}
-    :root{--glass:rgba(248,250,255,.92);--glass-strong:rgba(248,250,255,.96);--glass-soft:rgba(248,250,255,.88)}
-    :root[data-theme="dark"]{--glass:rgba(22,28,50,.94);--glass-strong:rgba(26,34,60,.97);--glass-soft:rgba(22,28,50,.90)}
-    @media (prefers-color-scheme:dark){:root[data-theme="auto"]{--glass:rgba(22,28,50,.94);--glass-strong:rgba(26,34,60,.97);--glass-soft:rgba(22,28,50,.90)}}
-  }
-  /* 等高卡内空缺撑满：外框尺寸不变，内容纵向均匀分布，
-     勾选区/命令框 flex 撑开，不再一整块空白堆中间（展开备选后同理） */
+  .theme-switch button[aria-pressed="true"]{background:var(--accent-bright);color:#fff}
+  .hero h1 em{color:var(--accent-bright)}
+  .btn{background:var(--accent-bright);color:#fff;border-radius:12px}
+  .btn-mini{border-radius:10px}
+  .badge{border-radius:999px}
+  .region{border-radius:14px}
+  .region:has(input:checked){background:color-mix(in srgb,var(--accent-bright) 12%,var(--surface))}
+  pre{border-radius:14px}
+  .entry-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);
+    width:var(--wrap);margin:1rem auto 0}
+  .entry-card{display:block;background:var(--surface);border:1px solid var(--border);
+    border-radius:var(--r-md);padding:1rem;color:var(--ink);text-decoration:none;
+    box-shadow:var(--shadow);transition:border-color .15s,transform .15s}
+  .entry-card:hover{border-color:var(--accent-bright);transform:translateY(-1px)}
+  .entry-card .entry-no{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:.72rem;font-weight:800;letter-spacing:.14em;color:var(--accent)}
+  .entry-card strong{display:block;font-size:1.08rem;margin:.3rem 0 .25rem;letter-spacing:-.01em}
+  .entry-card span{font-size:.86rem;color:var(--muted);line-height:1.55}
+  .app-layout{display:flex;gap:1.1rem;align-items:flex-start;flex-wrap:wrap}
+  .app-icon-lg{width:96px;height:96px;border-radius:22px;flex:none;box-shadow:var(--shadow)}
+  .app-layout>div{flex:1 1 22rem;min-width:0}
+  .feature-list{margin:.4rem 0;padding-left:1.2rem;font-size:.92rem;line-height:1.75}
+  .speed-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
+  .speed-group-card{margin:0}
+  .speed-group-card h3{font-size:1.08rem}
+  @media (max-width:820px){.entry-grid{grid-template-columns:1fr}}
+  /* 等高卡内空缺撑满（原玻璃层尾部的布局规则保留） */
   @media (min-width:821px){
     .layout>.card>form{justify-content:space-between;gap:.8rem}
     .layout>.card>form>fieldset{flex:1 1 0;display:flex;flex-direction:column;margin:0}
@@ -409,7 +327,7 @@
 <body>
 <header>
   <div class="topbar">
-    <a class="brand" href="#"><span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" opacity=".45"/><circle cx="12" cy="12" r="5" opacity=".7"/><path d="M12 12 L19 5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></span>edgeIP-forge<i>CF 优选 + 中转 / 反代</i></a>
+    <a class="brand" href="#"><img class="brand-icon" src="app-icon.png" alt="" width="32" height="32">edgeIP-forge<i>EdgeForge · CF 优选 · 机房测速</i></a>
     <div class="theme-switch" role="group" aria-label="显示模式">
       <button type="button" data-theme-choice="light" aria-pressed="false">日间</button>
       <button type="button" data-theme-choice="dark" aria-pressed="false">夜间</button>
@@ -417,22 +335,54 @@
     </div>
   </div>
   <div class="hero">
-    <p class="eyebrow"><span class="pulse"></span>CF BEST IP + RELAY / REVERSE GENERATOR</p>
+    <p class="eyebrow"><span class="pulse"></span>EDGEFORGE APP + CF BEST IP + DMIT / RACKNERD + RELAY</p>
     <h1>优选 IP 测速，<em>按地区</em>排名</h1>
-    <p class="tagline">填参数，复制命令运行即可。含 CF 优选、中转 / 自建反代、RackNerd 四机房测速，另有 iOS App「EdgeForge」。</p>
+    <p class="tagline">先下 iOS App「EdgeForge」在手机上测，或填参数复制命令在电脑上跑：CF 优选、DMIT + RackNerd 机房测速、中转 / 自建反代。</p>
     <div class="stats">
       <div><strong>8</strong><span>优选地区</span></div>
+      <div><strong>DMIT + RackNerd</strong><span>机房测速双分组</span></div>
       <div><strong>电信 / 联通 / 移动</strong><span>分开测分开用</span></div>
       <div class="stats-note">本地运行 · 不上传参数<br>SSH 密码不进命令</div>
     </div>
   </div>
+  <nav class="entry-grid" aria-label="主要入口">
+    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.2</strong><span>iOS App（最低 iOS 26），CF 优选、DMIT + RackNerd 双分组测速、中转部署都在手机里。</span></a>
+    <a class="entry-card" href="#module-cf"><span class="entry-no">02 · CF 优选</span><strong>CF 多地区优选</strong><span>生成本地命令扫 CF 官方 IP 段，按地区分组、一行一个 IP:端口排名，含手机版。</span></a>
+    <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>DMIT + RackNerd</strong><span>DMIT 为 CN2 GIA 优化口径，RackNerd 为普通 BGP；双分组各自生成测速命令。</span></a>
+  </nav>
 </header>
 <main>
 
-<!-- ============ 模块一：CF 多地区优选 ============ -->
+<!-- ============ 一：iOS App 下载 ============ -->
+<section id="edgeforge" class="module-box">
+  <div class="module-head">
+    <h2>一 · iOS App 下载 · EdgeForge</h2>
+    <span class="badge">v0.1.2 · 最低 iOS 26</span>
+  </div>
+  <p class="lead">原生 iOS App，主屏幕显示名就是「EdgeForge」。把测速和部署都搬进手机，不用再开电脑 / a-Shell。测速前同样要关代理 / VPN。</p>
+  <div class="card">
+    <div class="app-layout">
+      <img class="app-icon-lg" src="app-icon.png" alt="EdgeForge App 图标" width="96" height="96">
+      <div>
+        <ul class="feature-list">
+          <li><strong>CF 多地区优选</strong>：填隧道域名一键测，trace 样本加大、落点命中更稳；结果按地区分组、一行一个 IP:端口，点行复制，报告自动存历史可分享。</li>
+          <li><strong>机房测速 DMIT + RackNerd 双分组</strong>（可折叠展开）：DMIT 东京 / 香港 / 洛杉矶 Pro 为 CN2 GIA 优化口径、LAX EB 为联通 AS9929 + 移动 CMIN2；RackNerd 四机房普通 BGP、非大陆优化，含下载测速。App 内用 TCP 连接测时近似、不是 ping；脚本版则是 ping 优先、TCP 降级。LAX EB 在 App 里 TCP 测不通时会标注可能只回 ping、测不通不等于机房不通。</li>
+          <li><strong>中转 / 自建反代一键部署</strong>：填入口机 SSH（密码或私钥，凭据只存手机 Keychain），App 内直接部署、查看状态、卸载；也可以只复制命令自己跑。</li>
+          <li><strong>三模式外观</strong>：日间 / 夜间 / 跟随系统，与本站一致。</li>
+        </ul>
+        <div class="actions">
+          <a class="btn" href="https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.2">下载 EdgeForge 0.1.2（未签名 IPA，需自行签名安装）</a>
+          <a class="btn" href="https://github.com/XWF8188/edgeIP-forge">GitHub 仓库</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 二：CF 多地区优选 ============ -->
 <section id="module-cf" class="module-box">
   <div class="module-head">
-    <h2>模块一 · CF 多地区优选</h2>
+    <h2>二 · CF 多地区优选</h2>
 
   </div>
   <p class="lead">给隧道节点找快的入口 IP，测完把节点地址换成优选 IP 即可。</p>
@@ -497,7 +447,7 @@
             <p class="hint">一行一个 IP:端口。</p></div>
       </form>
     </div>
-    <aside class="side" aria-label="模块一生成的命令">
+    <aside class="side" aria-label="CF 优选生成的命令">
       <div class="card">
         <h3>本地运行命令</h3>
         <p class="cmd-label">Windows PowerShell</p>
@@ -610,17 +560,78 @@
 
 </section>
 
-<!-- ============ 模块二：中转 / 自建反代 ============ -->
-<section id="module-racknerd" class="module-box">
+<!-- ============ 三：机房测速 DMIT + RackNerd ============ -->
+<section id="module-speed" class="module-box">
   <div class="module-head">
-    <h2>模块二 · 中转 / 自建反代</h2>
+    <h2>三 · 机房测速 · DMIT + RackNerd</h2>
+    <span class="badge">想买哪家测哪组</span>
+  </div>
+  <p class="lead">两家分开测、分开看：DMIT 是 CN2 GIA 优化口径（LAX EB 除外），RackNerd 是普通 BGP、非大陆优化。运营商标签与 CF 区共用（当前：<strong id="speed-isp-label">电信</strong>，在 CF 区改）。脚本 ping 优先、ping 无结果才降级 TCP；App 内则是 TCP 连接测时近似、非 ping。</p>
+  <div class="speed-groups">
+    <div class="card speed-group-card">
+    <h3>① DMIT 分组 · CN2 GIA 优化（EB 除外）</h3>
+    <p>本地电脑运行，测东京 TYO Pro（回程 CN2 GIA 优化）、香港 HKG Pro（电信 CN2 GIA / 联通优化 / 移动 CMI）、洛杉矶 LAX Pro（三网回程强制 CN2 GIA）、洛杉矶 LAX EB（联通 AS9929 + 移动 CMIN2，电信跨网）四目标的延迟与丢包（来源 lg.dmit.sh，核实日期 2026-12-24）。脚本 ping 优先、ping 无结果才降级 TCP 连接测时；LAX EB 若降级 TCP 仍测不通，报告会标注该目标可能不支持 TCP 探测（如只回 ping），测不通不等于机房不通。运营商标签：<strong id="dmit-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
+    <p class="cmd-label">Windows PowerShell</p>
+    <pre><code id="dmit-speed-cmd-win"></code></pre>
+    <div class="actions">
+      <button class="btn" id="copy-dmit-speed-win" type="button">复制 Windows 版</button>
+      <span class="muted" id="copied-dmit-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span>
+    </div>
+    <p class="cmd-label">Mac / Linux</p>
+    <pre><code id="dmit-speed-cmd"></code></pre>
+    <div class="actions">
+      <button class="btn" id="copy-dmit-speed" type="button">复制 Mac / Linux 版</button>
+      <span class="muted" id="copied-dmit-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span>
+    </div>
+    <details class="alt"><summary>主地址不通？展开备选命令（jsDelivr / raw / statically）</summary>
+
+    <div class="alt-row"><span class="alt-tag" title="备选一 · Windows PowerShell（jsDelivr 镜像）">一·Win·jsDelivr</span><pre><code id="dmit-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-win-jsdelivr" type="button" aria-label="复制备选一 Windows 版（jsDelivr）">复制</button><span class="copied-note" id="copied-dmit-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选一 · Mac / Linux（jsDelivr 镜像）">一·Mac·jsDelivr</span><pre><code id="dmit-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-jsdelivr" type="button" aria-label="复制备选一 Mac / Linux 版（jsDelivr）">复制</button><span class="copied-note" id="copied-dmit-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选二 · Windows PowerShell（GitHub raw 镜像）">二·Win·GitHub raw</span><pre><code id="dmit-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-win-raw" type="button" aria-label="复制备选二 Windows 版（GitHub raw）">复制</button><span class="copied-note" id="copied-dmit-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选二 · Mac / Linux（GitHub raw 镜像）">二·Mac·GitHub raw</span><pre><code id="dmit-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-raw" type="button" aria-label="复制备选二 Mac / Linux 版（GitHub raw）">复制</button><span class="copied-note" id="copied-dmit-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选三 · Windows PowerShell（statically 镜像）">三·Win·statically</span><pre><code id="dmit-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-win-statically" type="button" aria-label="复制备选三 Windows 版（statically）">复制</button><span class="copied-note" id="copied-dmit-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选三 · Mac / Linux（statically 镜像）">三·Mac·statically</span><pre><code id="dmit-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-statically" type="button" aria-label="复制备选三 Mac / Linux 版（statically）">复制</button><span class="copied-note" id="copied-dmit-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+    </details>
+  </div>
+    <div class="card speed-group-card">
+      <h3>② RackNerd 分组 · 普通 BGP</h3>
+      <p>本地电脑运行，测洛杉矶 DC-03（主推）/ DC-02、圣何塞、西雅图四机房的延迟、丢包与下载速度。普通 BGP、非大陆优化，延迟 160–190ms 量级仅参考；测的是各机房 Looking Glass 服务器，近似机房网络，不是 VPS 实例。洛杉矶 DC-02 官方 Looking Glass 页核实日 http/https 均空回复、下载测速可能失败，测不通不代表机房不好。运营商标签：<strong id="racknerd-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
+      <p class="cmd-label">Windows PowerShell</p>
+      <pre><code id="racknerd-speed-cmd-win"></code></pre>
+      <div class="actions">
+        <button class="btn" id="copy-racknerd-speed-win" type="button">复制 Windows 版</button>
+        <span class="muted" id="copied-racknerd-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span>
+      </div>
+      <p class="cmd-label">Mac / Linux</p>
+      <pre><code id="racknerd-speed-cmd"></code></pre>
+      <div class="actions">
+        <button class="btn" id="copy-racknerd-speed" type="button">复制 Mac / Linux 版</button>
+        <span class="muted" id="copied-racknerd-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span>
+      </div>
+      <details class="alt"><summary>主地址不通？展开备选命令（jsDelivr / raw / statically）</summary>
+
+      <div class="alt-row"><span class="alt-tag" title="备选一 · Windows PowerShell（jsDelivr 镜像）">一·Win·jsDelivr</span><pre><code id="racknerd-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-jsdelivr" type="button" aria-label="复制备选一 Windows 版（jsDelivr）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag" title="备选一 · Mac / Linux（jsDelivr 镜像）">一·Mac·jsDelivr</span><pre><code id="racknerd-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-jsdelivr" type="button" aria-label="复制备选一 Mac / Linux 版（jsDelivr）">复制</button><span class="copied-note" id="copied-racknerd-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag" title="备选二 · Windows PowerShell（GitHub raw 镜像）">二·Win·GitHub raw</span><pre><code id="racknerd-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-raw" type="button" aria-label="复制备选二 Windows 版（GitHub raw）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag" title="备选二 · Mac / Linux（GitHub raw 镜像）">二·Mac·GitHub raw</span><pre><code id="racknerd-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-raw" type="button" aria-label="复制备选二 Mac / Linux 版（GitHub raw）">复制</button><span class="copied-note" id="copied-racknerd-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      <div class="alt-row"><span class="alt-tag" title="备选三 · Windows PowerShell（statically 镜像）">三·Win·statically</span><pre><code id="racknerd-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-statically" type="button" aria-label="复制备选三 Windows 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+      <div class="alt-row"><span class="alt-tag" title="备选三 · Mac / Linux（statically 镜像）">三·Mac·statically</span><pre><code id="racknerd-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-statically" type="button" aria-label="复制备选三 Mac / Linux 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 四：中转 / 自建反代 ============ -->
+<section id="module-relay" class="module-box">
+  <div class="module-head">
+    <h2>四 · 中转 / 自建反代</h2>
     <span class="badge">任意 VPS 都能当入口</span>
   </div>
   <p class="lead">任意 VPS 都能当入口机。中转转给现有节点，反代转给 Cloudflare。</p>
 
   <div class="layout layout-relay">
     <div class="card relay-form-card">
-      <h3>② 部署：中转 / 自建反代</h3>
+      <h3>① 填参数：中转 / 自建反代</h3>
       <p class="lead" style="margin-bottom:.7rem">客户端改连入口机 IP + 监听端口，其余不变。</p>
       <form id="form-relay" autocomplete="off">
         <div class="field"><label for="deploy-kind">模式</label>
@@ -647,8 +658,8 @@
               <p class="hint">默认 443，不用改。</p></div>
           </div>
           <div class="field"><label for="reverse-target">目标 CF IP 或域名 <span class="req">必填</span></label>
-            <input id="reverse-target" placeholder="104.16.x.x（模块一测出的优选 IP）">
-            <p class="hint">填模块一测出的优选 IP。</p></div>
+            <input id="reverse-target" placeholder="104.16.x.x（CF 区测出的优选 IP）">
+            <p class="hint">填 CF 区测出的优选 IP。</p></div>
         </div>
         <div id="fields-relay" hidden>
           <div class="row">
@@ -673,33 +684,8 @@
       </form>
       <div class="notice">SSH 密码不进命令，运行时当场输入。部署 / 卸载命令在本地电脑运行（Windows 用 PowerShell）。</div>
     </div>
-  <div class="card relay-racknerd-card">
-    <h3>① 想买 RackNerd？先测速选机房（可选）</h3>
-    <p>本地电脑运行，测洛杉矶 DC-03（主推）/ DC-02、圣何塞、西雅图四机房的延迟、丢包与下载速度。普通 BGP、非大陆优化，延迟 160–190ms 量级仅参考；测的是各机房 Looking Glass 服务器，近似机房网络，不是 VPS 实例。运营商标签：<strong id="racknerd-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
-    <p class="cmd-label">Windows PowerShell</p>
-    <pre><code id="racknerd-speed-cmd-win"></code></pre>
-    <div class="actions">
-      <button class="btn" id="copy-racknerd-speed-win" type="button">复制 Windows 版</button>
-      <span class="muted" id="copied-racknerd-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span>
-    </div>
-    <p class="cmd-label">Mac / Linux</p>
-    <pre><code id="racknerd-speed-cmd"></code></pre>
-    <div class="actions">
-      <button class="btn" id="copy-racknerd-speed" type="button">复制 Mac / Linux 版</button>
-      <span class="muted" id="copied-racknerd-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span>
-    </div>
-    <details class="alt"><summary>主地址不通？展开备选命令（jsDelivr / raw / statically）</summary>
-
-    <div class="alt-row"><span class="alt-tag" title="备选一 · Windows PowerShell（jsDelivr 镜像）">一·Win·jsDelivr</span><pre><code id="racknerd-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-jsdelivr" type="button" aria-label="复制备选一 Windows 版（jsDelivr）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选一 · Mac / Linux（jsDelivr 镜像）">一·Mac·jsDelivr</span><pre><code id="racknerd-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-jsdelivr" type="button" aria-label="复制备选一 Mac / Linux 版（jsDelivr）">复制</button><span class="copied-note" id="copied-racknerd-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选二 · Windows PowerShell（GitHub raw 镜像）">二·Win·GitHub raw</span><pre><code id="racknerd-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-raw" type="button" aria-label="复制备选二 Windows 版（GitHub raw）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选二 · Mac / Linux（GitHub raw 镜像）">二·Mac·GitHub raw</span><pre><code id="racknerd-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-raw" type="button" aria-label="复制备选二 Mac / Linux 版（GitHub raw）">复制</button><span class="copied-note" id="copied-racknerd-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选三 · Windows PowerShell（statically 镜像）">三·Win·statically</span><pre><code id="racknerd-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-statically" type="button" aria-label="复制备选三 Windows 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选三 · Mac / Linux（statically 镜像）">三·Mac·statically</span><pre><code id="racknerd-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-statically" type="button" aria-label="复制备选三 Mac / Linux 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
-    </details>
-  </div>
     <div class="card relay-deploy-card">
-      <h3>部署命令</h3>
+      <h3>② 部署命令</h3>
       <p>在入口机装中转 / 反代服务。</p>
       <p class="cmd-label">Windows PowerShell</p>
       <pre><code id="relay-cmd-win"></code></pre>
@@ -724,7 +710,7 @@
     </div>
 
     <div class="card relay-uninstall-card">
-      <h3>卸载（中转 + 反代全部）</h3>
+      <h3>③ 卸载（中转 + 反代全部）</h3>
       <p>只删本项目装的服务和文件。</p>
       <p class="cmd-label">Windows PowerShell</p>
       <pre><code id="relay-uninstall-cmd-win"></code></pre>
@@ -752,19 +738,12 @@
       <ol class="steps">
         <li><strong>关代理测速</strong>，晚高峰（20–23 点）测最准。</li>
         <li>优选 IP 必须是 CF 官方 IP；地址填优选 IP，SNI / Host 填隧道域名。</li>
-        <li>RackNerd 的 IP 不能当优选 IP（优选必须是 CF 官方 IP）。</li>
+        <li>DMIT / RackNerd 的 IP 不能当优选 IP（优选必须是 CF 官方 IP）。</li>
         <li>某地区无落点属正常；优选 IP 会失效，变卡就重测。</li>
         <li>电信 / 联通 / 移动分开测、分开用。</li>
       </ol>
     </section>
   </div>
-</section>
-
-<!-- ============ iOS App：EdgeForge ============ -->
-<section id="edgeforge" class="card explain-card note-box">
-  <h2>iOS App · EdgeForge 0.1.1</h2>
-  <p>原生 iOS App（最低 iOS 26），把两个模块都搬进手机：CF 多地区优选测速、RackNerd 四机房测速（TCP 连接近似，非 ping，含下载测速）、中转 / 自建反代 SSH 一键部署（凭据只存手机 Keychain）。测速前同样要关代理/VPN。</p>
-  <p><a href="https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.1">下载 EdgeForge 0.1.1（未签名 IPA，需自行签名安装）</a> · <a href="https://github.com/XWF8188/edgeIP-forge">GitHub 仓库</a></p>
 </section>
 </main>
 <footer>
@@ -909,7 +888,7 @@ function cfRelayRemote(env, mirror) {
     + ' sh "$t"; r=$?; rm -f "$t"; exit $r';
 }
 
-/* 模块一：CF 多地区优选命令。域名为空返回 ""，由页面显示提示。 */
+/* CF 区：CF 多地区优选命令。域名为空返回 ""，由页面显示提示。 */
 function buildCfCommand(opts) {
   opts = opts || {};
   var domain = cfTrim(opts.domain);
@@ -922,7 +901,16 @@ function buildCfCommand(opts) {
   return cfDownloadAndRun(win, run, opts.mirror);
 }
 
-/* 模块二①：RackNerd 机房测速命令 */
+/* 机房测速 DMIT 分组：DMIT 机房测速命令（--dmit 真 DMIT，CN2 GIA 优化口径） */
+function buildDmitSpeedCommand(opts) {
+  opts = opts || {};
+  var win = cfIsWindows(opts);
+  var isp = cfIsp(opts.isp);
+  return cfDownloadAndRun(win, (win ? "py" : "python3") + " cf-best.py --dmit"
+    + (isp === "telecom" ? "" : " --isp " + cfQuoteFor(win, isp)), opts.mirror);
+}
+
+/* 机房测速 RackNerd 分组：RackNerd 机房测速命令（普通 BGP、非大陆优化） */
 function buildRacknerdSpeedCommand(opts) {
   opts = opts || {};
   var win = cfIsWindows(opts);
@@ -942,7 +930,7 @@ function cfPort(v, fallback) {
   return n;
 }
 
-/* 模块二②：中转 / 自建反代部署命令。IP / 目标为空返回 ""，由页面显示提示。
+/* 中转部署区：中转 / 自建反代部署命令。IP / 目标为空返回 ""，由页面显示提示。
    参数经 env 传入；SSH 密码/密钥不进命令。kind: relay | reverse。 */
 function buildRelayCommand(opts) {
   opts = opts || {};
@@ -968,7 +956,7 @@ function buildRelayCommand(opts) {
     + " \"" + cfDoubleQuoteEscape(remote) + "\"";
 }
 
-/* 模块二②：卸载命令（中转 + 反代全部）。IP 为空返回 ""。 */
+/* 中转部署区：卸载命令（中转 + 反代全部）。IP 为空返回 ""。 */
 function buildRelayUninstallCommand(opts) {
   opts = opts || {};
   var ip = cfTrim(opts.ip);
@@ -1074,7 +1062,7 @@ var CF_PHONE_MIRRORS = {
   statically: CF_PY_URLS[3]
 };
 
-/* 手机脚本版命令：与模块一同参数，加 --phone。域名为空返回 ""。
+/* 手机脚本版命令：与 CF 区同参数，加 --phone。域名为空返回 ""。
    platform "ashell"：两行格式，第一行单条 curl（opts.mirror 选地址，
    默认 edge）下载，第二行 python3 运行，整段一起粘贴、逐行执行，
    不用 &&（a-Shell mini 不解析）；"windows" / Mac / Linux：单地址短命令，
@@ -1108,6 +1096,7 @@ var CFForge = {
   shellQuote: cfShellQuote,
   psQuote: cfPsQuote,
   buildCfCommand: buildCfCommand,
+  buildDmitSpeedCommand: buildDmitSpeedCommand,
   buildRacknerdSpeedCommand: buildRacknerdSpeedCommand,
   buildRelayCommand: buildRelayCommand,
   buildRelayUninstallCommand: buildRelayUninstallCommand,
@@ -1183,7 +1172,7 @@ if (typeof document !== "undefined") {
         $("copied-cf-" + mirror).hidden = true;
         $("copied-cf-win-" + mirror).hidden = true;
       });
-      /* 手机脚本版命令与模块一共用表单参数 */
+      /* 手机脚本版命令与 CF 区共用表单参数 */
       var phoneOpts = {
         domain: val("cf-domain"), isp: val("cf-isp"),
         regions: regions, keep: val("cf-keep"), ports: ports
@@ -1217,7 +1206,7 @@ if (typeof document !== "undefined") {
       $("copied-phone-cmd-raw").hidden = true;
       $("copied-phone-cmd-statically").hidden = true;
       $("copied-phone-cmd-win").hidden = true;
-      /* 模块二测速与模块一共用运营商标签 */
+      /* 机房测速 DMIT / RackNerd 双分组与 CF 区共用运营商标签 */
       $("racknerd-speed-cmd").textContent =
         CFForge.buildRacknerdSpeedCommand({ isp: val("cf-isp") });
       $("racknerd-speed-cmd-win").textContent =
@@ -1233,6 +1222,22 @@ if (typeof document !== "undefined") {
           CFForge.buildRacknerdSpeedCommand({ isp: val("cf-isp"), platform: "windows", mirror: mirror });
         $("copied-racknerd-speed-" + mirror).hidden = true;
         $("copied-racknerd-speed-win-" + mirror).hidden = true;
+      });
+      $("dmit-speed-cmd").textContent =
+        CFForge.buildDmitSpeedCommand({ isp: val("cf-isp") });
+      $("dmit-speed-cmd-win").textContent =
+        CFForge.buildDmitSpeedCommand({ isp: val("cf-isp"), platform: "windows" });
+      $("dmit-isp-label").textContent = sel.options[sel.selectedIndex].text;
+      $("speed-isp-label").textContent = sel.options[sel.selectedIndex].text;
+      $("copied-dmit-speed").hidden = true;
+      $("copied-dmit-speed-win").hidden = true;
+      ["jsdelivr", "raw", "statically"].forEach(function (mirror) {
+        $("dmit-speed-cmd-" + mirror).textContent =
+          CFForge.buildDmitSpeedCommand({ isp: val("cf-isp"), mirror: mirror });
+        $("dmit-speed-cmd-win-" + mirror).textContent =
+          CFForge.buildDmitSpeedCommand({ isp: val("cf-isp"), platform: "windows", mirror: mirror });
+        $("copied-dmit-speed-" + mirror).hidden = true;
+        $("copied-dmit-speed-win-" + mirror).hidden = true;
       });
     }
 
@@ -1259,7 +1264,7 @@ if (typeof document !== "undefined") {
         relayPlaceholder = "先填入口服务器 IP，填好这里自动生成部署命令。";
       } else if (!target) {
         relayPlaceholder = reverse
-          ? "再填目标 CF IP 或域名（模块一测出的优选 IP），填好这里自动生成部署命令。"
+          ? "再填目标 CF IP 或域名（CF 区测出的优选 IP），填好这里自动生成部署命令。"
           : "再填目标地址（流量要转发到哪台机器），填好这里自动生成部署命令。";
       }
       $("relay-cmd").textContent = cmd || relayPlaceholder;
@@ -1345,6 +1350,8 @@ if (typeof document !== "undefined") {
       bindCopy("copy-cf-win-" + mirror, "cf-cmd-win-" + mirror, "copied-cf-win-" + mirror);
       bindCopy("copy-racknerd-speed-" + mirror, "racknerd-speed-cmd-" + mirror, "copied-racknerd-speed-" + mirror);
       bindCopy("copy-racknerd-speed-win-" + mirror, "racknerd-speed-cmd-win-" + mirror, "copied-racknerd-speed-win-" + mirror);
+      bindCopy("copy-dmit-speed-" + mirror, "dmit-speed-cmd-" + mirror, "copied-dmit-speed-" + mirror);
+      bindCopy("copy-dmit-speed-win-" + mirror, "dmit-speed-cmd-win-" + mirror, "copied-dmit-speed-win-" + mirror);
     });
     bindCopy("copy-phone-cmd", "phone-cmd", "copied-phone-cmd");
     bindCopy("copy-phone-cmd-jsdelivr", "phone-cmd-jsdelivr", "copied-phone-cmd-jsdelivr");
@@ -1353,6 +1360,8 @@ if (typeof document !== "undefined") {
     bindCopy("copy-phone-cmd-win", "phone-cmd-win", "copied-phone-cmd-win");
     bindCopy("copy-racknerd-speed", "racknerd-speed-cmd", "copied-racknerd-speed");
     bindCopy("copy-racknerd-speed-win", "racknerd-speed-cmd-win", "copied-racknerd-speed-win");
+    bindCopy("copy-dmit-speed", "dmit-speed-cmd", "copied-dmit-speed");
+    bindCopy("copy-dmit-speed-win", "dmit-speed-cmd-win", "copied-dmit-speed-win");
     bindCopy("copy-relay", "relay-cmd", "copied-relay");
     bindCopy("copy-relay-win", "relay-cmd-win", "copied-relay-win");
     bindCopy("copy-relay-uninstall", "relay-uninstall-cmd", "copied-relay-uninstall");

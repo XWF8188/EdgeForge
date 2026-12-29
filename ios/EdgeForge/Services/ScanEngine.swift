@@ -1,7 +1,11 @@
 import Foundation
 
 /// CF 优选扫描引擎：移植 cf-best.py run_cf_scan 的流程与手机版参数
-/// （抽样约 240 个组合、trace 上限 60、并发 24、测速每组合 2MB、测速并发 4）。
+/// （抽样约 240 个组合、trace 分层抽样上限 120、并发 24、测速每组合 2MB、
+/// 测速并发 4）。trace 上限 60→120 且改分层取样（v0.1.2）：只测延迟最低
+/// 的一批落点全挤同一地区，稀有地区命中率低；分层后 trace 阶段连接数
+/// 约翻倍，但每连接只是一次轻量 HTTPS GET、并发不变（24）、可随时取消，
+/// 时长/耗电增量主要在这一阶段，换覆盖率。
 /// 全部在后台任务跑，只把阶段/计数/结果回主线程；可取消。
 @MainActor
 final class ScanEngine: ObservableObject {
@@ -28,7 +32,7 @@ final class ScanEngine: ObservableObject {
 
     // 手机版默认参数（脚本 PHONE_DEFAULTS）
     private static let sampleTotal = 240
-    private static let traceLimit = 60
+    private static let traceLimit = 120
     private static let workers = 24
     private static let speedBytes = 2_000_000
     private static let speedWorkers = 4
@@ -107,17 +111,21 @@ final class ScanEngine: ObservableObject {
             return
         }
 
-        // 3) 延迟最低的一批查落点 colo
-        let candidates = latencyByCombo
-            .sorted { $0.value < $1.value }
-            .prefix(Self.traceLimit)
-            .map { entry -> (ip: String, port: Int, latency: Double) in
-                let parts = entry.key.split(separator: ":")
+        // 3) 分层抽样一批查落点 colo（低/中/高延迟层约 3:2:1，
+        // 避免全是同一落点、提高稀有地区命中率）
+        let candidateKeys = CFScanData.stratifiedTraceCandidates(
+            candidates: latencyByCombo.map { (key: $0.key, latencyMs: $0.value) },
+            limit: Self.traceLimit)
+        let candidates: [(ip: String, port: Int, latency: Double)] =
+            candidateKeys.map { key in
+                let parts = key.split(separator: ":")
                 return (ip: String(parts[0]), port: Int(parts[1]) ?? 443,
-                        latency: entry.value)
+                        latency: latencyByCombo[key] ?? 0)
             }
         phaseText = "延迟初筛通过 \(latencyByCombo.count)/\(combos.count)，"
-            + "对最低的 \(candidates.count) 个组合查落点机房（SNI/Host=\(config.domain)）…"
+            + "分层抽样 \(candidates.count) 个组合查落点机房"
+            + "（低/中/高延迟层约 3:2:1，避免全是同一落点；"
+            + "SNI/Host=\(config.domain)）…"
         progressDone = 0
         progressTotal = candidates.count
 

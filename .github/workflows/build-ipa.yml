@@ -59,7 +59,19 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/EdgeForge.xcarchive/Products/Applications/*.app Payload/
-          zip -r EdgeForge-unsigned.ipa Payload
+          # 显式排序：主 Info.plist / PkgInfo / 可执行文件排最前，再追加
+          # 其余文件（-x 排除已入包的主文件，避免重复条目）。部分签名工具
+          # 按条目顺序找主 Info.plist，嵌套 bundle/framework 的 Info.plist
+          # 若排在前面会导致导入失败（v0.1.2 修）；-X 去掉多余扩展字段。
+          zip -X EdgeForge-unsigned.ipa \
+            Payload/EdgeForge.app/Info.plist \
+            Payload/EdgeForge.app/PkgInfo \
+            Payload/EdgeForge.app/EdgeForge
+          zip -r -X EdgeForge-unsigned.ipa Payload \
+            -x Payload/EdgeForge.app/Info.plist \
+               Payload/EdgeForge.app/PkgInfo \
+               Payload/EdgeForge.app/EdgeForge
+          unzip -l EdgeForge-unsigned.ipa | head -20
           ls -lh EdgeForge-unsigned.ipa
 
       - name: Upload IPA artifact

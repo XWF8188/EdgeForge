@@ -1,6 +1,24 @@
 # edgeIP-forge 教程
 
-## 一、CF 多地区优选
+站点 https://edge.weibreeze.com 顶部三入口：App 下载 / CF 优选 /
+机房测速（DMIT + RackNerd），中转部署为独立区；右上角可切
+日间 / 夜间 / 跟随系统三模式。
+
+## 一、iOS App「EdgeForge」
+
+原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.2，
+最低 iOS 26。CF 多地区优选（trace 样本加大）、机房测速
+DMIT + RackNerd 双分组、中转 / 自建反代 SSH 一键部署都在 App 内，
+外观同样是日间 / 夜间 / 跟随系统三模式。
+下载：[EdgeForge v0.1.2 Release](https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.2)
+（未签名 IPA，需自行签名安装）。
+
+App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
+脚本版则是 ping 优先、ping 无结果才降级 TCP。DMIT 的 LAX EB
+在 App 里 TCP 测不通时会标注可能只回 ping、测不通不等于机房不通。
+测速前同样要关代理 / VPN。
+
+## 二、CF 多地区优选
 
 1. 关掉 Surge 等代理。
 2. 本地电脑运行（默认全地区、六端口、电信，只填域名）：
@@ -25,7 +43,7 @@
    SNI / Host 保持隧道域名。原节点行留着备用。
 4. 晚高峰（20–23 点）复测，以晚高峰结果为准。变卡就重测换 IP。
 
-注意：优选 IP 必须是 CF 官方 IP，RackNerd 的 IP 不能当优选 IP（优选必须是 CF 官方 IP）。
+注意：优选 IP 必须是 CF 官方 IP，DMIT / RackNerd 的 IP 不能当优选 IP。
 某地区无落点属正常。电信 / 联通 / 移动分开测、分开用。
 
 下载镜像（主地址不通时换）：
@@ -35,7 +53,7 @@
 - https://raw.githubusercontent.com/XWF8188/edgeIP-forge/main/scripts/cf-best.py
 - https://cdn.statically.io/gh/XWF8188/edgeIP-forge/main/scripts/cf-best.py
 
-## 二、手机测速
+### 手机测速
 
 **网页一键（近似）**：关代理，打开生成器点开始测速。分不了地区，
 要准结果用脚本版。
@@ -47,14 +65,31 @@
    下载失败换页面备选命令重试。
 3. 报告在 Documents 的 `cf-best-reports/` 文件夹。挑 IP 方法同上第 3 步。
 
-插电、连 WiFi、晚高峰测更准。
+插电、连 WiFi、晚高峰测更准。也可以直接用上面的 iOS App「EdgeForge」。
 
-也可以用 iOS App「EdgeForge 0.1.1」（最低 iOS 26）：CF 多地区优选、
-RackNerd 四机房测速（含下载测速，TCP 连接近似、非 ping）、中转 / 自建反代
-SSH 一键部署都在 App 内。下载：[EdgeForge v0.1.1 Release](https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.1)
-（未签名 IPA，需自行签名安装）。
+## 三、机房测速（DMIT + RackNerd）
 
-## 三、RackNerd 选机房
+想买哪家先测哪组。生成器机房测速区有 DMIT、RackNerd 双分组命令，
+或本地跑脚本（当前版本 0.1.2）：`cf-best.py --dmit` /
+`cf-best.py --racknerd`，不是电信加 `--isp 联通`（或移动 / 其它）。
+脚本 ping 优先、ping 无结果才降级 TCP 连接测时；晚高峰再测一轮，
+以晚高峰结果为准。电信 / 联通 / 移动分开测、分开看。
+
+### DMIT（CN2 GIA 优化，EB 除外）
+
+来源 lg.dmit.sh，核实日期 2026-12-24：
+
+| 机房 | 测试 IP | 线路说明 |
+| --- | --- | --- |
+| 东京 TYO Pro | 191.222.210.210 | 回程 CN2 GIA 优化 |
+| 香港 HKG Pro | 191.222.216.216 | 电信 CN2 GIA / 联通优化 / 移动 CMI |
+| 洛杉矶 LAX Pro | 179.255.100.100 | 三网回程强制 CN2 GIA |
+| 洛杉矶 LAX EB | 154.17.229.24 | 联通 AS9929 + 移动 CMIN2（电信跨网） |
+
+LAX EB 若 ping 无结果、降级 TCP 仍测不通，报告会标注该目标可能
+不支持 TCP 探测（如只回 ping），测不通不等于机房不通。
+
+### RackNerd（普通 BGP）
 
 四机房均为普通 BGP、非大陆优化，延迟 160–190ms 量级仅参考，下单预期
 就按普通 BGP 放。测的是各机房 Looking Glass 服务器，近似机房网络，不是 VPS
@@ -67,10 +102,8 @@ SSH 一键部署都在 App 内。下载：[EdgeForge v0.1.1 Release](https://git
 | 圣何塞 | lg-sj.racknerd.com | 普通 BGP，非大陆优化 |
 | 西雅图 | lg-sea.racknerd.com | 普通 BGP，非大陆优化 |
 
-下单前先测机房：生成器模块二有测速命令，或本地跑 `cf-best.py --racknerd`
-（脚本当前版本 0.1.1），测四机房延迟、丢包与下载速度（下载为各机房
-10MB.test 用 Range 只下约 2MB，失败显示 -）。晚高峰再测一轮，以晚高峰
-结果为准。中转机选最低配够用。
+测四机房延迟、丢包与下载速度（下载为各机房 10MB.test 用 Range
+只下约 2MB，失败显示 -）。中转机选最低配够用。
 
 ## 四、中转 / 自建反代
 
@@ -105,6 +138,9 @@ edgeIP-forge uninstall
 ## 五、常见问题
 
 - **某地区无落点**：正常，换时间或换网络再测，或选次优地区。
+- **LAX EB 测不通**：先看探测方式。脚本 ping 优先，ping 通就是通；
+  只有降级 TCP 还测不通时才可能是该目标只回 ping，不等于机房不通。
+  App 里是 TCP 测时，EB 测不通同理先别下结论。
 - **结果和实际不一致**：确认关了代理，以晚高峰为准，靠前的几个轮流试。
 - **装好了连不上**：查防火墙放行、监听端口映射、`edgeIP-forge` 服务状态、
   Surge 地址端口和 SNI 有没有改错。

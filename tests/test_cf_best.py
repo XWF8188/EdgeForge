@@ -421,6 +421,7 @@ class TestRackNerd(unittest.TestCase):
         self.assertIn("测不通", dc02)
         self.assertIn("| - |", dc02)
         self.assertIn("表现最好", md)
+        self.assertNotIn("CN2", md)  # CN2 只许出现在 DMIT 语境
 
     def test_report_all_unreachable(self):
         rows = self.fake_rows()
@@ -432,17 +433,20 @@ class TestRackNerd(unittest.TestCase):
         self.assertIn("全部测不通", md)
         self.assertNotIn("表现最好", md)
 
-    def test_racknerd_flag_and_old_alias(self):
+    def test_racknerd_and_dmit_flags_are_independent(self):
+        # 双测速并存：--dmit 是真 DMIT，不再是 --racknerd 的别名
         a = cf.parse_args(["--racknerd"])
         self.assertTrue(a.racknerd)
         self.assertFalse(a.dmit)
-        # 旧名别名仍可用，但测的是 RackNerd，且保留标记供 main 打印更名提示
         a = cf.parse_args(["--dmit"])
-        self.assertTrue(a.racknerd)
         self.assertTrue(a.dmit)
+        self.assertFalse(a.racknerd)
         a = cf.parse_args(["--domain", "t.example.com"])
         self.assertFalse(a.racknerd)
         self.assertFalse(a.dmit)
+        # 两个机房模式不能同时跑，分开测
+        with self.assertRaises(SystemExit):
+            cf.parse_args(["--dmit", "--racknerd"])
 
     def test_download_speed_range_and_failure(self):
         import unittest.mock as mock
@@ -485,9 +489,102 @@ class TestRackNerd(unittest.TestCase):
                 cf.racknerd_download_speed("lg-lax02.racknerd.com"))
 
 
+class TestDMIT(unittest.TestCase):
+    def test_targets_four_with_line_notes(self):
+        self.assertEqual(
+            cf.DMIT_TARGETS,
+            [("东京 TYO Pro", "191.222.210.210", "回程 CN2 GIA 优化"),
+             ("香港 HKG Pro", "191.222.216.216",
+              "电信 CN2 GIA / 联通优化 / 移动 CMI"),
+             ("洛杉矶 LAX Pro", "179.255.100.100", "三网回程强制 CN2 GIA"),
+             ("洛杉矶 LAX EB", "154.17.229.24",
+              "联通 AS9929 + 移动 CMIN2（电信跨网）")])
+        # EB 不是 CN2，口径不能混
+        self.assertNotIn("CN2", cf.DMIT_TARGETS[3][2])
+
+    def fake_rows(self, eb_avg=180, eb_loss=0, eb_method="ping"):
+        return [
+            {"label": label, "ip": ip, "note": note,
+             "avg": avg, "loss": loss, "method": method}
+            for (label, ip, note), avg, loss, method in zip(
+                cf.DMIT_TARGETS,
+                [52, 63, 150, eb_avg], [0, 0, 0, eb_loss],
+                ["ping", "ping", "ping", eb_method])]
+
+    def test_report_wording(self):
+        md = cf.build_dmit_report(self.fake_rows(), "电信")
+        self.assertIn("# DMIT 机房测速报告", md)
+        self.assertIn("edgeIP-forge cf-best %s" % cf.__version__, md)
+        self.assertIn("lg.dmit.sh", md)
+        self.assertIn("2026-12-24", md)
+        self.assertIn("回程 CN2 GIA 优化", md)
+        self.assertIn("电信 CN2 GIA / 联通优化 / 移动 CMI", md)
+        self.assertIn("三网回程强制 CN2 GIA", md)
+        self.assertIn("联通 AS9929 + 移动 CMIN2（电信跨网）", md)
+        self.assertIn("ping 优先", md)
+        self.assertIn("表现最好", md)
+        self.assertIn("东京 TYO Pro", md)
+
+    def test_eb_tcp_note_only_when_tcp_fallback_fails(self):
+        note = "该目标可能不支持 TCP 探测（如只回 ping），测不通不等于机房不通"
+        self.assertEqual(cf.DMIT_EB_TCP_NOTE, note)
+        # ping 测通：不标注
+        md = cf.build_dmit_report(self.fake_rows(), "电信")
+        self.assertNotIn(note, md)
+        # TCP 降级测通：不标注
+        md = cf.build_dmit_report(
+            self.fake_rows(eb_method="TCP 连接（ping 无结果降级）"), "电信")
+        self.assertNotIn(note, md)
+        # TCP 降级测不通：标注，且 EB 行如实写测不通
+        md = cf.build_dmit_report(
+            self.fake_rows(eb_avg=None, eb_loss=100,
+                           eb_method="TCP 连接（ping 无结果降级）"), "电信")
+        self.assertIn(note, md)
+        eb = [ln for ln in md.splitlines() if ln.startswith("|") and "LAX EB" in ln][0]
+        self.assertIn("测不通", eb)
+        # 非 TCP 方式测不通（纯函数防御）：不标注
+        md = cf.build_dmit_report(
+            self.fake_rows(eb_avg=None, eb_loss=None, eb_method="ping"),
+            "电信")
+        self.assertNotIn(note, md)
+
+    def test_report_all_unreachable(self):
+        rows = self.fake_rows(eb_avg=None, eb_loss=100,
+                              eb_method="TCP 连接（ping 无结果降级）")
+        for r in rows:
+            r["avg"] = None
+            r["loss"] = 100
+            r["method"] = "TCP 连接（ping 无结果降级）"
+        md = cf.build_dmit_report(rows, "联通")
+        self.assertIn("全部测不通", md)
+        self.assertNotIn("表现最好", md)
+
+    def test_run_dmit_ping_first_tcp_fallback(self):
+        import contextlib
+        import io
+        import unittest.mock as mock
+        args = cf.parse_args(["--dmit", "--isp", "telecom"])
+        # ping 有结果时不走 TCP
+        with mock.patch.object(cf, "ping_host", return_value=(50.0, 0.0)), \
+                mock.patch.object(cf, "tcp_probe") as tcp, \
+                contextlib.redirect_stdout(io.StringIO()):
+            md = cf.run_dmit(args)
+        tcp.assert_not_called()
+        self.assertIn("| ping |", md)
+        # ping 无结果时降级 TCP；EB TCP 也失败时报告带标注
+        def fake_tcp(ip):
+            return (None, 100.0) if ip == "154.17.229.24" else (160.0, 0.0)
+        with mock.patch.object(cf, "ping_host", return_value=(None, None)), \
+                mock.patch.object(cf, "tcp_probe", side_effect=fake_tcp), \
+                contextlib.redirect_stdout(io.StringIO()):
+            md = cf.run_dmit(args)
+        self.assertIn("TCP 连接（ping 无结果降级）", md)
+        self.assertIn(cf.DMIT_EB_TCP_NOTE, md)
+
+
 class TestVersion(unittest.TestCase):
-    def test_version_is_0_1_1(self):
-        self.assertEqual(cf.__version__, "0.1.1")
+    def test_version_is_0_1_2(self):
+        self.assertEqual(cf.__version__, "0.1.2")
 
     def test_version_flag(self):
         import contextlib

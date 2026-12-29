@@ -1,14 +1,31 @@
 import SwiftUI
 
-/// 历史报告：列表、查看、分享、删除。
+/// 历史报告：列表、查看、分享、删除。顶部放外观设置与版本行
+/// （桌面名不带版本号，版本在这里可见）。
 struct HistoryView: View {
     @EnvironmentObject private var historyStore: HistoryStore
+    @AppStorage(AppConfig.appearanceStorageKey)
+    private var appearanceRaw = AppearanceMode.system.rawValue
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("外观")
+                        Picker("外观", selection: $appearanceRaw) {
+                            ForEach(AppearanceMode.allCases) { mode in
+                                Text(mode.label).tag(mode.rawValue)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    Text("\(AppConfig.displayName) \(AppConfig.version) · edgeIP-forge iOS App")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if historyStore.files.isEmpty {
-                    Text("还没有报告。去「CF 优选」或「RackNerd」测一次，报告会自动存到这里。")
+                    Text("还没有报告。去「CF 优选」或「机房测速」测一次，报告会自动存到这里。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -36,12 +53,6 @@ struct HistoryView: View {
                         }
                     }
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                Text("\(AppConfig.displayName) \(AppConfig.version) · edgeIP-forge iOS App")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
             }
             .navigationTitle("历史报告")
             .onAppear { historyStore.reload() }
