@@ -1,7 +1,7 @@
 # EdgeForge
 
 iOS App「EdgeForge」+ CF 多地区优选 + DMIT / RackNerd 机房测速 + 中转 / 自建反代。
-站点：https://edge.weibreeze.com（顶部三入口：App 下载 / CF 优选 / 机房测速
+站点：https://edge.weibreeze.com （顶部三入口：App 下载 / CF 优选 / 机房测速
 DMIT + RackNerd，中转部署为独立区；日间 / 夜间 / 跟随系统三模式）。
 填参数复制命令，本地电脑或自己服务器上运行。
 
