@@ -6,16 +6,16 @@
 
 ## 一、iOS App「EdgeForge」
 
-原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.6，
+原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.7，
 最低 iOS 26。CF 多地区优选（trace 样本加大，可选 IPv6 优选开关默认关：
 加扫官方 IPv6 段、端口与 IPv4 同套，结果写 [地址]:端口，需节点 / 客户端
 支持 IPv6）、机房测速
 五家机房测速五分组、中转 / 自建反代 SSH 一键部署都在 App 内，
-外观同样是日间 / 夜间 / 跟随系统三模式。v0.1.6 新增：BandwagonHost/Vultr/Hetzner 机房三组、部署成功输出客户端地址、加密备份与恢复、复制校验弹窗、端口清空；v0.1.5 新增：服务器连通性
+外观同样是日间 / 夜间 / 跟随系统三模式。v0.1.7 修复日志选择性复制（历史日志/终端/服务器信息长按选段复制，尚未真机验证）；v0.1.6 新增：BandwagonHost/Vultr/Hetzner 机房三组、部署成功输出客户端地址、加密备份与恢复、复制校验弹窗、端口清空；v0.1.5 新增：服务器连通性
 检测（保存服务器后自动检测、可手动刷新，不是实时监控、不会后台持续
 监测）、系统发行版 / 内核 / 架构 / 主机名 / 运行时间与 CPU / 内存 / 硬盘基本状态、部署终端风界面；安全操作均二次确认：部署、卸载、删除服务器、忘记指纹、首次信任指纹等先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。
 上述新功能与 relay 沙箱均尚未真机验证。
-下载：[EdgeForge v0.1.6 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.6)
+下载：[EdgeForge v0.1.7 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.7)
 （未签名 IPA，需自行签名安装）。
 
 App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
@@ -83,7 +83,7 @@ App 内测速用 TCP 连接测时近似、不是 ping（iOS 没有 ping）；
 ## 三、机房测速（五家）
 
 想买哪家先测哪组。生成器机房测速区有五家分组命令，
-或本地跑脚本（当前版本 0.1.6）：`cf-best.py --dmit` / `--racknerd` / `--bandwagon` / `--vultr` / `--hetzner`，不是电信加 `--isp 联通`（或移动）。
+或本地跑脚本（当前版本 0.1.7）：`cf-best.py --dmit` / `--racknerd` / `--bandwagon` / `--vultr` / `--hetzner`，不是电信加 `--isp 联通`（或移动）。
 脚本 ping 优先、ping 无结果才降级 TCP 连接测时；晚高峰再测一轮，
 以晚高峰结果为准。电信 / 联通 / 移动分开测、分开看。
 

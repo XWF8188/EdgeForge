@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 历史日志：按三分类分组（优选 IP / 机房测速 / 中转部署），
 /// 每类可折叠/展开，默认展开（常开），展开状态 AppStorage
@@ -128,13 +129,13 @@ private struct ReportDetailView: View {
     let file: HistoryStore.ReportFile
 
     var body: some View {
-        ScrollView {
-            Text(historyStore.content(of: file))
-                .font(.footnote.monospaced())
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-        }
+        // 只读可选文本视图：长按选段复制（v0.1.7，textSelection 真机无效已弃用）。
+        SelectableTextView(
+            plainText: historyStore.content(of: file),
+            font: .monospacedScaled(.footnote),
+            textColor: .label,
+            isScrollEnabled: true,
+            contentInset: UIEdgeInsets(top: 12, left: 16, bottom: 12, right: 16))
         .navigationTitle(file.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

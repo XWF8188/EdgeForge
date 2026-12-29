@@ -34,7 +34,7 @@ final class BackupAndProviderTests: XCTestCase {
             hasDownload: true, now: Date())
         XCTAssertTrue(report.contains("Vultr 机房测速报告"))
         XCTAssertTrue(report.contains("下载 Mbps"))
-        XCTAssertTrue(report.contains("0.1.6"))
+        XCTAssertTrue(report.contains("0.1.7"))
     }
 
     func testBackupRoundTripAndWrongPassphrase() throws {

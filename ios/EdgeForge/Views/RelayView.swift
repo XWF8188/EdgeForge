@@ -166,9 +166,12 @@ struct RelayView: View {
 
                 if let clientAddress {
                     Section("客户端地址（检测到的地址，请核对）") {
-                        Text(clientAddress)
-                            .font(.body.monospaced())
-                            .textSelection(.enabled)
+                        SelectableTextView(
+                            plainText: clientAddress,
+                            font: .monospacedScaled(.body),
+                            textColor: .label,
+                            isScrollEnabled: false,
+                            contentInset: .zero)
                         Text("这是按入口机 SSH 地址拼出的检测到的地址，"
                              + "请核对后再填：NAT 机要填商家映射的公网 "
                              + "IP 与映射端口，域名/IPv6 入口与实际入站"
@@ -191,6 +194,9 @@ struct RelayView: View {
                         terminalView
                             .listRowInsets(EdgeInsets(top: 4, leading: 8,
                                                       bottom: 4, trailing: 8))
+                        Text("长按可选段复制；日志可能含服务器 IP 与指纹（不含密码/私钥），剪贴板可被其他 App 读取。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         Button {
                             UIPasteboard.general.string = terminal.plainText
                             message = "日志已复制（可能含服务器 IP 与指纹，不含密码/私钥；剪贴板可被其他 App 读取，留意粘贴去向）"
@@ -285,43 +291,31 @@ struct RelayView: View {
     // MARK: - 终端区
 
     private var terminalView: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 2) {
-                    // 单个 AttributedString 文本：长按可跨行选段复制。
-                    Text(terminalAttributed)
-                        .font(.caption.monospaced())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                    Color.clear
-                        .frame(height: 1)
-                        .id("terminal-bottom")
-                }
-                .padding(8)
-            }
-            .frame(height: 320)
-            .background(Color.black)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .onChange(of: terminal.displayLines.last?.id) { _, _ in
-                proxy.scrollTo("terminal-bottom", anchor: .bottom)
-            }
-            .onChange(of: terminal.partial) { _, _ in
-                proxy.scrollTo("terminal-bottom", anchor: .bottom)
-            }
-        }
+        // 只读可选文本视图：长按跨行选段复制；流式追加贴底跟随，
+        // 用户选段/上翻时不抢滚动（v0.1.7）。
+        SelectableTextView(
+            attributedText: terminalAttributed,
+            backgroundColor: .black,
+            isScrollEnabled: true,
+            autoScrollToBottom: true,
+            contentInset: UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8))
+        .frame(height: 320)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    private var terminalAttributed: AttributedString {
-        var result = AttributedString()
+    private var terminalAttributed: NSAttributedString {
+        let result = NSMutableAttributedString()
         for (index, line) in terminal.displayLines.enumerated() {
-            var part = AttributedString(
-                (line.text.isEmpty ? " " : line.text)
-                + (index < terminal.displayLines.count - 1 ? "\n" : ""))
-            part.foregroundColor = terminalColor(line.kind)
-            if line.kind == .command {
-                part.font = .caption.monospaced().bold()
-            }
-            result += part
+            let text = (line.text.isEmpty ? " " : line.text)
+                + (index < terminal.displayLines.count - 1 ? "\n" : "")
+            result.append(NSAttributedString(
+                string: text,
+                attributes: [
+                    .font: UIFont.monospacedScaled(
+                        .caption1,
+                        weight: line.kind == .command ? .bold : .regular),
+                    .foregroundColor: UIColor(terminalColor(line.kind)),
+                ]))
         }
         return result
     }

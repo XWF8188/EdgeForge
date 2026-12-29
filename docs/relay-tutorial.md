@@ -1,6 +1,6 @@
 # EdgeForge 中转与反代详细教程
 
-> 适用版本：EdgeForge App 0.1.6 / relay.sh 0.3.0（realm 固定 v2.6.2）。
+> 适用版本：EdgeForge App 0.1.7 / relay.sh 0.3.0（realm 固定 v2.6.2）。
 > 依据仓库 `scripts/relay.sh`、README、`docs/tutorial.md` 与 App 部署页代码编写。
 > **名实标注**：v0.1.5/v0.1.6 新增功能（连通性检测、基本状态、终端风界面、安全操作二次确认、日志三分类、IPv6 优选、部署成功输出客户端地址、复制校验弹窗）与 relay 沙箱**尚未真机验证**；下文涉及这些功能时均按代码实现描述，实际表现以真机为准，文中逐项标注。
 

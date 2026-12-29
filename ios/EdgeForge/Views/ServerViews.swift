@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 服务器管理：列表（含连通性三层状态）、增删改。
 /// 密码/私钥/口令只进 Keychain，编辑页不回显已存凭据
@@ -269,11 +270,14 @@ private struct ServerStatusRowView: View {
 
     private func statusText(_ text: String, color: Color,
                             monospaced: Bool = false) -> some View {
-        Text(text)
-            .font(monospaced ? .caption2.monospaced() : .caption)
-            .foregroundStyle(color)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .textSelection(.enabled)
+        SelectableTextView(
+            plainText: text,
+            font: monospaced
+                ? .monospacedScaled(.caption2)
+                : .preferredFont(forTextStyle: .caption1),
+            textColor: UIColor(color),
+            isScrollEnabled: false,
+            contentInset: .zero)
     }
 }
 
