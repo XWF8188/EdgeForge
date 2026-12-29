@@ -4,7 +4,7 @@ import Foundation
 /// 全部移植自 scripts/cf-best.py（权威逻辑），口径保持一致；
 /// 本文件不做任何网络 IO，可直接单测。
 enum CFScanData {
-    static let version = "0.1.0"
+    static let version = "0.1.1"
 
     /// Cloudflare 官方 IPv4 段（内置兜底；启动时尝试从官网更新，照抄脚本）
     static let builtinRanges = [
@@ -332,56 +332,86 @@ enum CFScanData {
         return out.joined(separator: "\n")
     }
 
-    // MARK: - DMIT
+    // MARK: - RackNerd
 
-    /// DMIT 官方公开测试 IP（照抄脚本 DMIT_TARGETS；来源 lg.dmit.sh，
-    /// 核实日期 2026-12-24，测试 IP 可能随商家调整变化）。
-    struct DmitTarget: Identifiable, Equatable {
+    /// RackNerd 四机房测试目标（洛杉矶 DC-03 置顶主推）：IP 与 LG 主机名
+    /// 来自官方 Looking Glass 公开信息，核实日期 2026-12-29。例外是
+    /// 洛杉矶 DC-02：其 LG 页（lg-lax02.racknerd.com）核实日不可达
+    /// （http/https/IP 直连均空回复），IP 204.13.154.3 由第三方一致记载
+    /// 且 443/80 端口实测 open，下载测速可能失败，界面与报告如实注明。
+    /// 线路口径统一：普通 BGP 线路、非大陆优化。
+    struct RackNerdTarget: Identifiable, Equatable, Sendable {
         let label: String
         let ip: String
+        let lgHost: String
         let note: String
         var id: String { ip }
+        /// 官方 Looking Glass 下载测速文件（10MB，实际只取前 2MB 计时）。
+        var downloadURL: URL? {
+            URL(string: "https://\(lgHost)/test_files/10MB.test")
+        }
     }
 
-    static let dmitTargets: [DmitTarget] = [
-        DmitTarget(label: "东京 TYO Pro", ip: "191.222.210.210", note: "回程 CN2 GIA 优化"),
-        DmitTarget(label: "香港 HKG Pro", ip: "191.222.216.216",
-                   note: "电信 CN2 GIA / 联通优化 / 移动 CMI"),
-        DmitTarget(label: "洛杉矶 LAX Pro", ip: "179.255.100.100", note: "三网回程强制 CN2 GIA"),
-        DmitTarget(label: "洛杉矶 LAX EB", ip: "154.17.229.24",
-                   note: "联通 AS9929 + 移动 CMIN2（电信跨网）"),
+    static let rackNerdTargets: [RackNerdTarget] = [
+        RackNerdTarget(label: "洛杉矶 DC-03（主推）", ip: "107.174.51.158",
+                       lgHost: "lg-lax03.racknerd.com",
+                       note: "普通 BGP 线路，非大陆优化"),
+        RackNerdTarget(label: "洛杉矶 DC-02", ip: "204.13.154.3",
+                       lgHost: "lg-lax02.racknerd.com",
+                       note: "普通 BGP 线路，非大陆优化；LG 页核实日不可达，下载可能失败"),
+        RackNerdTarget(label: "圣何塞", ip: "192.210.207.88",
+                       lgHost: "lg-sj.racknerd.com",
+                       note: "普通 BGP 线路，非大陆优化"),
+        RackNerdTarget(label: "西雅图", ip: "192.3.253.2",
+                       lgHost: "lg-sea.racknerd.com",
+                       note: "普通 BGP 线路，非大陆优化"),
     ]
 
-    struct DmitResult: Identifiable, Equatable {
-        let target: DmitTarget
+    struct RackNerdResult: Identifiable, Equatable, Sendable {
+        let target: RackNerdTarget
         /// TCP 连接平均耗时 ms；nil = 测不通。注意这是 TCP 近似，不是 ping。
         let avgMs: Double?
-        /// 失败率 %（脚本 tcp_probe 口径）。
+        /// 失败率 %（TCP 连接失败比例）。
         let failurePercent: Double
+        /// Looking Glass 下载测速 Mbps（10MB.test 前 2MB）；nil = 下载失败。
+        let downloadMbps: Double?
         var id: String { target.id }
     }
 
-    /// DMIT 报告（脚本 run_dmit 报告口径，方法注明 TCP 近似）。
-    static func buildDmitReport(results: [DmitResult], isp: String, now: Date) -> String {
+    /// RackNerd 报告：方法注明 TCP 近似、测的是 Looking Glass 服务器
+    /// 近似机房网络而非 VPS 实例；建议排序失败率优先、其次延迟。
+    static func buildRackNerdReport(results: [RackNerdResult], isp: String,
+                                    now: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         var out: [String] = []
-        out.append("# DMIT 机房测速报告")
+        out.append("# RackNerd 机房测速报告")
         out.append("")
         out.append("- 脚本版本：edgeIP-forge cf-best \(version)（iOS App 内置移植）")
         out.append("- 时间：\(formatter.string(from: now))")
         out.append("- 运营商标签：\(isp)")
-        out.append("- 测试 IP 来源：lg.dmit.sh 公开信息，核实日期 2026-12-24")
-        out.append("- 方法：TCP 连接测时近似（iOS 无 ICMP ping），非 ping 延迟/丢包，"
-                   + "失败率指 TCP 连接失败比例。")
+        out.append("- 测试 IP 来源：RackNerd 官方 Looking Glass 公开信息，"
+                   + "核实日期 2026-12-29；例外：洛杉矶 DC-02 的 LG 页"
+                   + "（lg-lax02.racknerd.com）核实日不可达，其 IP 由第三方"
+                   + "一致记载且 443/80 端口实测 open，下载测速可能失败。")
+        out.append("- 方法：TCP 连接测时近似（iOS 无 ICMP ping），非 ping "
+                   + "延迟/丢包，失败率指 TCP 连接失败比例；下载为各机房 "
+                   + "Looking Glass 的 10MB.test 文件取前 2MB 计时。")
+        out.append("- 口径：测的是 Looking Glass 服务器，近似机房网络，"
+                   + "不是 VPS 实例的实际延迟/带宽。")
+        out.append("- 线路：普通 BGP 线路，非大陆优化。")
         out.append("")
-        out.append("| 机房 | 测试 IP | 平均延迟 ms（TCP 近似） | 失败 % | 线路 |")
-        out.append("|---|---|---|---|---|")
+        out.append("| 机房 | 测试 IP | 平均延迟 ms（TCP 近似） | 失败 % | 下载 Mbps | 线路 |")
+        out.append("|---|---|---|---|---|---|")
         for result in results {
             let avg = result.avgMs.map { String(format: "%.0f", $0) } ?? "测不通"
+            let download = result.downloadMbps.map {
+                String(format: "%.1f", $0)
+            } ?? "-"
             out.append("| \(result.target.label) | \(result.target.ip) | \(avg) | "
-                       + "\(String(format: "%.0f", result.failurePercent)) | \(result.target.note) |")
+                       + "\(String(format: "%.0f", result.failurePercent)) | "
+                       + "\(download) | \(result.target.note) |")
         }
         out.append("")
         let ok = results.filter { $0.avgMs != nil }.sorted { lhs, rhs in
@@ -391,14 +421,21 @@ enum CFScanData {
             return (lhs.avgMs ?? 0) < (rhs.avgMs ?? 0)
         }
         if let best = ok.first, let avg = best.avgMs {
-            out.append("建议：本次 \(isp) 下 \(best.target.label) 表现最好"
-                       + "（TCP 近似平均 \(String(format: "%.0f", avg)) ms、"
-                       + "失败 \(String(format: "%.0f", best.failurePercent))%）。"
-                       + "买机前建议晚高峰再测一轮确认；电信+联通双线优先 Pro 系列"
-                       + "（回程 CN2 GIA），EB 对联通友好但电信跨网，T1 无回国优化。")
+            var suggestion = "建议：本次 \(isp) 下 \(best.target.label) 表现最好"
+                + "（TCP 近似平均 \(String(format: "%.0f", avg)) ms、"
+                + "失败 \(String(format: "%.0f", best.failurePercent))%"
+            if let download = best.downloadMbps {
+                suggestion += "、下载 \(String(format: "%.1f", download)) Mbps"
+            }
+            suggestion += "）。RackNerd 为普通 BGP 线路、非大陆优化，"
+                + "国内延迟 160-190ms 量级仅供参考（实际随运营商与时段变化）；"
+                + "买机前建议晚高峰再测一轮确认。"
+            out.append(suggestion)
         } else {
-            out.append("全部测不通：请确认已关代理；测试 IP 可能已变更，"
-                       + "可去 lg.dmit.sh 查最新测试地址。")
+            out.append("全部测不通：请确认已关代理；测试 IP / LG 地址可能已变更，"
+                       + "可去各机房 Looking Glass 页（lg-lax03.racknerd.com、"
+                       + "lg-lax02.racknerd.com、lg-sj.racknerd.com、"
+                       + "lg-sea.racknerd.com）查最新测试地址。")
         }
         out.append("")
         return out.joined(separator: "\n")

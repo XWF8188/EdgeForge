@@ -6,5 +6,5 @@ import Foundation
 /// 报告与命令里出现的 edgeIP-forge 指仓库与脚本，不随 App 改名。
 enum AppConfig {
     static let displayName = "EdgeForge"
-    static let version = "0.1.0"
+    static let version = "0.1.1"
 }

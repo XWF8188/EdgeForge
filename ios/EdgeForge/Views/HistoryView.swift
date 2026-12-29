@@ -8,7 +8,7 @@ struct HistoryView: View {
         NavigationStack {
             List {
                 if historyStore.files.isEmpty {
-                    Text("还没有报告。去「CF 优选」或「DMIT」测一次，报告会自动存到这里。")
+                    Text("还没有报告。去「CF 优选」或「RackNerd」测一次，报告会自动存到这里。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

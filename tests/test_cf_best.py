@@ -380,7 +380,115 @@ class TestRankRows(unittest.TestCase):
         self.assertEqual(ips.count("172.64.53.190"), 6)
 
 
+class TestRackNerd(unittest.TestCase):
+    def test_targets_four_datacenters_dc03_first(self):
+        self.assertEqual(
+            [(label, ip, host) for label, ip, host, _note
+             in cf.RACKNERD_TARGETS],
+            [("洛杉矶 DC-03（主推）", "107.174.51.158",
+              "lg-lax03.racknerd.com"),
+             ("洛杉矶 DC-02", "204.13.154.3", "lg-lax02.racknerd.com"),
+             ("圣何塞", "192.210.207.88", "lg-sj.racknerd.com"),
+             ("西雅图", "192.3.253.2", "lg-sea.racknerd.com")])
+        for _label, _ip, _host, note in cf.RACKNERD_TARGETS:
+            self.assertIn("普通 BGP", note)
+            self.assertIn("非大陆优化", note)
+        # DC-02 官方页空回复的如实注明不能丢
+        self.assertIn("空回复", cf.RACKNERD_TARGETS[1][3])
+        self.assertIn("443/80 实测 open", cf.RACKNERD_TARGETS[1][3])
+
+    def fake_rows(self):
+        return [
+            {"label": label, "ip": ip, "lg_host": host, "note": note,
+             "avg": avg, "loss": loss, "method": "ping",
+             "speed_mbps": speed}
+            for (label, ip, host, note), avg, loss, speed in zip(
+                cf.RACKNERD_TARGETS,
+                [170, None, 180, 190], [0, None, 0, 10],
+                [88.8, None, 66.6, None])]
+
+    def test_report_wording_and_failures_shown_as_dash(self):
+        md = cf.build_racknerd_report(self.fake_rows(), "电信")
+        self.assertIn("# RackNerd 机房测速报告", md)
+        self.assertIn("普通 BGP、非大陆优化", md)
+        self.assertIn("160-190ms", md)
+        self.assertIn("近似机房网络，不是 VPS 实例", md)
+        self.assertIn("洛杉矶 DC-03（主推）", md)
+        self.assertIn("lg-lax03.racknerd.com", md)
+        self.assertIn("88.8", md)
+        # DC-02 测不通 + 下载失败如实显示，不编造数字
+        dc02 = [ln for ln in md.splitlines() if "DC-02" in ln][0]
+        self.assertIn("测不通", dc02)
+        self.assertIn("| - |", dc02)
+        self.assertIn("表现最好", md)
+
+    def test_report_all_unreachable(self):
+        rows = self.fake_rows()
+        for r in rows:
+            r["avg"] = None
+            r["loss"] = None
+            r["speed_mbps"] = None
+        md = cf.build_racknerd_report(rows, "联通")
+        self.assertIn("全部测不通", md)
+        self.assertNotIn("表现最好", md)
+
+    def test_racknerd_flag_and_old_alias(self):
+        a = cf.parse_args(["--racknerd"])
+        self.assertTrue(a.racknerd)
+        self.assertFalse(a.dmit)
+        # 旧名别名仍可用，但测的是 RackNerd，且保留标记供 main 打印更名提示
+        a = cf.parse_args(["--dmit"])
+        self.assertTrue(a.racknerd)
+        self.assertTrue(a.dmit)
+        a = cf.parse_args(["--domain", "t.example.com"])
+        self.assertFalse(a.racknerd)
+        self.assertFalse(a.dmit)
+
+    def test_download_speed_range_and_failure(self):
+        import unittest.mock as mock
+        seen = {}
+
+        class FakeResp:
+            status = 206
+
+            def __init__(self):
+                self.left = 2_000_000
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, n):
+                take = min(n, self.left)
+                self.left -= take
+                return b"x" * take
+
+        def fake_urlopen(req, timeout=None):
+            seen["url"] = req.full_url
+            seen["range"] = req.get_header("Range")
+            return FakeResp()
+
+        with mock.patch.object(cf.urllib.request, "urlopen", fake_urlopen):
+            mbps = cf.racknerd_download_speed("lg-lax03.racknerd.com")
+        self.assertEqual(
+            seen["url"],
+            "https://lg-lax03.racknerd.com/test_files/10MB.test")
+        self.assertEqual(seen["range"], "bytes=0-1999999")
+        self.assertIsNotNone(mbps)
+        self.assertGreater(mbps, 0)
+        # 失败返回 None（报告显示 -），不抛错
+        with mock.patch.object(cf.urllib.request, "urlopen",
+                               side_effect=OSError("boom")):
+            self.assertIsNone(
+                cf.racknerd_download_speed("lg-lax02.racknerd.com"))
+
+
 class TestVersion(unittest.TestCase):
+    def test_version_is_0_1_1(self):
+        self.assertEqual(cf.__version__, "0.1.1")
+
     def test_version_flag(self):
         import contextlib
         import io

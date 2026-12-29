@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>edgeIP-forge — CF 多地区优选 + 中转 / 自建反代</title>
-<meta name="description" content="填参数生成本地命令：在本地电脑上扫 Cloudflare 官方 IP 段，按日本/韩国/香港/台湾/新加坡/荷兰/德国/美国分组优选；另含任意 VPS 中转、自建 CF 反代与 DMIT 机房测速命令。">
+<meta name="description" content="填参数生成本地命令：在本地电脑上扫 Cloudflare 官方 IP 段，按日本/韩国/香港/台湾/新加坡/荷兰/德国/美国分组优选；另含任意 VPS 中转、自建 CF 反代与 RackNerd 四机房测速命令。">
 <script>
   (function(){try{var t=localStorage.getItem('cf-theme');if(t==='light'||t==='dark'||t==='auto')document.documentElement.dataset.theme=t;}catch(e){}})();
 </script>
@@ -84,10 +84,10 @@
   .side{display:grid;gap:var(--gap);min-width:0}
   .side .card{margin:0}
   /* 模块二（按草图）：上部署表单整宽、中左部署命令右卸载等宽、下注意整宽；
-     DMIT 卡在表单下方整宽。移动端单列：DMIT→表单→部署命令→卸载→注意。 */
+     RackNerd 卡在表单下方整宽。移动端单列：RackNerd→表单→部署命令→卸载→注意。 */
   .layout-relay{grid-template-columns:minmax(0,1fr);align-items:stretch;
-    grid-template-areas:"dmit" "form" "deploy" "uninstall" "explain"}
-  .layout-relay>.relay-dmit-card{grid-area:dmit;margin:0}
+    grid-template-areas:"racknerd" "form" "deploy" "uninstall" "explain"}
+  .layout-relay>.relay-racknerd-card{grid-area:racknerd;margin:0}
   .layout-relay>.relay-form-card{grid-area:form;margin:0}
   .layout-relay>.relay-deploy-card{grid-area:deploy;margin:0}
   .layout-relay>.relay-uninstall-card{grid-area:uninstall;margin:0}
@@ -123,7 +123,7 @@
     .phone-grid>.card:first-child>.actions{margin-top:auto}
     .phone-grid>.card:last-child>.hint:last-child{margin-top:auto}
     .layout-relay{grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-      grid-template-areas:"form form" "dmit dmit" "deploy uninstall" "explain explain"}
+      grid-template-areas:"form form" "racknerd racknerd" "deploy uninstall" "explain explain"}
     #form-relay{grid-template-columns:repeat(3,minmax(0,1fr))}
     /* 并排时两卡命令框等高（容 5 行，超长框内滚动），按钮/备选下拉齐平 */
     .relay-deploy-card>pre,.relay-uninstall-card>pre{
@@ -419,7 +419,7 @@
   <div class="hero">
     <p class="eyebrow"><span class="pulse"></span>CF BEST IP + RELAY / REVERSE GENERATOR</p>
     <h1>优选 IP 测速，<em>按地区</em>排名</h1>
-    <p class="tagline">填参数，复制命令运行即可。含 CF 优选、中转 / 自建反代、DMIT 测速，另有 iOS App「EdgeForge」。</p>
+    <p class="tagline">填参数，复制命令运行即可。含 CF 优选、中转 / 自建反代、RackNerd 四机房测速，另有 iOS App「EdgeForge」。</p>
     <div class="stats">
       <div><strong>8</strong><span>优选地区</span></div>
       <div><strong>电信 / 联通 / 移动</strong><span>分开测分开用</span></div>
@@ -611,7 +611,7 @@
 </section>
 
 <!-- ============ 模块二：中转 / 自建反代 ============ -->
-<section id="module-dmit" class="module-box">
+<section id="module-racknerd" class="module-box">
   <div class="module-head">
     <h2>模块二 · 中转 / 自建反代</h2>
     <span class="badge">任意 VPS 都能当入口</span>
@@ -673,29 +673,29 @@
       </form>
       <div class="notice">SSH 密码不进命令，运行时当场输入。部署 / 卸载命令在本地电脑运行（Windows 用 PowerShell）。</div>
     </div>
-  <div class="card relay-dmit-card">
-    <h3>① 想买 DMIT？先测速选机房（可选）</h3>
-    <p>本地电脑运行，测东京 / 香港 / 洛杉矶延迟。运营商标签：<strong id="dmit-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
+  <div class="card relay-racknerd-card">
+    <h3>① 想买 RackNerd？先测速选机房（可选）</h3>
+    <p>本地电脑运行，测洛杉矶 DC-03（主推）/ DC-02、圣何塞、西雅图四机房的延迟、丢包与下载速度。普通 BGP、非大陆优化，延迟 160–190ms 量级仅参考；测的是各机房 Looking Glass 服务器，近似机房网络，不是 VPS 实例。运营商标签：<strong id="racknerd-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
     <p class="cmd-label">Windows PowerShell</p>
-    <pre><code id="dmit-speed-cmd-win"></code></pre>
+    <pre><code id="racknerd-speed-cmd-win"></code></pre>
     <div class="actions">
-      <button class="btn" id="copy-dmit-speed-win" type="button">复制 Windows 版</button>
-      <span class="muted" id="copied-dmit-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span>
+      <button class="btn" id="copy-racknerd-speed-win" type="button">复制 Windows 版</button>
+      <span class="muted" id="copied-racknerd-speed-win" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span>
     </div>
     <p class="cmd-label">Mac / Linux</p>
-    <pre><code id="dmit-speed-cmd"></code></pre>
+    <pre><code id="racknerd-speed-cmd"></code></pre>
     <div class="actions">
-      <button class="btn" id="copy-dmit-speed" type="button">复制 Mac / Linux 版</button>
-      <span class="muted" id="copied-dmit-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span>
+      <button class="btn" id="copy-racknerd-speed" type="button">复制 Mac / Linux 版</button>
+      <span class="muted" id="copied-racknerd-speed" hidden>已复制，去本地电脑的终端粘贴回车。</span>
     </div>
     <details class="alt"><summary>主地址不通？展开备选命令（jsDelivr / raw / statically）</summary>
 
-    <div class="alt-row"><span class="alt-tag" title="备选一 · Windows PowerShell（jsDelivr 镜像）">一·Win·jsDelivr</span><pre><code id="dmit-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-win-jsdelivr" type="button" aria-label="复制备选一 Windows 版（jsDelivr）">复制</button><span class="copied-note" id="copied-dmit-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选一 · Mac / Linux（jsDelivr 镜像）">一·Mac·jsDelivr</span><pre><code id="dmit-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-jsdelivr" type="button" aria-label="复制备选一 Mac / Linux 版（jsDelivr）">复制</button><span class="copied-note" id="copied-dmit-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选二 · Windows PowerShell（GitHub raw 镜像）">二·Win·GitHub raw</span><pre><code id="dmit-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-win-raw" type="button" aria-label="复制备选二 Windows 版（GitHub raw）">复制</button><span class="copied-note" id="copied-dmit-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选二 · Mac / Linux（GitHub raw 镜像）">二·Mac·GitHub raw</span><pre><code id="dmit-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-raw" type="button" aria-label="复制备选二 Mac / Linux 版（GitHub raw）">复制</button><span class="copied-note" id="copied-dmit-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选三 · Windows PowerShell（statically 镜像）">三·Win·statically</span><pre><code id="dmit-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-win-statically" type="button" aria-label="复制备选三 Windows 版（statically）">复制</button><span class="copied-note" id="copied-dmit-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
-    <div class="alt-row"><span class="alt-tag" title="备选三 · Mac / Linux（statically 镜像）">三·Mac·statically</span><pre><code id="dmit-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-dmit-speed-statically" type="button" aria-label="复制备选三 Mac / Linux 版（statically）">复制</button><span class="copied-note" id="copied-dmit-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选一 · Windows PowerShell（jsDelivr 镜像）">一·Win·jsDelivr</span><pre><code id="racknerd-speed-cmd-win-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-jsdelivr" type="button" aria-label="复制备选一 Windows 版（jsDelivr）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-jsdelivr" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选一 · Mac / Linux（jsDelivr 镜像）">一·Mac·jsDelivr</span><pre><code id="racknerd-speed-cmd-jsdelivr"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-jsdelivr" type="button" aria-label="复制备选一 Mac / Linux 版（jsDelivr）">复制</button><span class="copied-note" id="copied-racknerd-speed-jsdelivr" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选二 · Windows PowerShell（GitHub raw 镜像）">二·Win·GitHub raw</span><pre><code id="racknerd-speed-cmd-win-raw"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-raw" type="button" aria-label="复制备选二 Windows 版（GitHub raw）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-raw" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选二 · Mac / Linux（GitHub raw 镜像）">二·Mac·GitHub raw</span><pre><code id="racknerd-speed-cmd-raw"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-raw" type="button" aria-label="复制备选二 Mac / Linux 版（GitHub raw）">复制</button><span class="copied-note" id="copied-racknerd-speed-raw" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选三 · Windows PowerShell（statically 镜像）">三·Win·statically</span><pre><code id="racknerd-speed-cmd-win-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-win-statically" type="button" aria-label="复制备选三 Windows 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-win-statically" hidden>已复制，去 PowerShell 粘贴回车（不要用 cmd）。</span></div>
+    <div class="alt-row"><span class="alt-tag" title="备选三 · Mac / Linux（statically 镜像）">三·Mac·statically</span><pre><code id="racknerd-speed-cmd-statically"></code></pre><button class="btn btn-mini" id="copy-racknerd-speed-statically" type="button" aria-label="复制备选三 Mac / Linux 版（statically）">复制</button><span class="copied-note" id="copied-racknerd-speed-statically" hidden>已复制，去本地电脑的终端粘贴回车。</span></div>
     </details>
   </div>
     <div class="card relay-deploy-card">
@@ -752,7 +752,7 @@
       <ol class="steps">
         <li><strong>关代理测速</strong>，晚高峰（20–23 点）测最准。</li>
         <li>优选 IP 必须是 CF 官方 IP；地址填优选 IP，SNI / Host 填隧道域名。</li>
-        <li>DMIT 的 IP 不能当优选 IP。</li>
+        <li>RackNerd 的 IP 不能当优选 IP（优选必须是 CF 官方 IP）。</li>
         <li>某地区无落点属正常；优选 IP 会失效，变卡就重测。</li>
         <li>电信 / 联通 / 移动分开测、分开用。</li>
       </ol>
@@ -762,9 +762,9 @@
 
 <!-- ============ iOS App：EdgeForge ============ -->
 <section id="edgeforge" class="card explain-card note-box">
-  <h2>iOS App · EdgeForge 0.1.0</h2>
-  <p>原生 iOS App（最低 iOS 26），把两个模块都搬进手机：CF 多地区优选测速、DMIT 机房测速（TCP 连接近似，非 ping）、中转 / 自建反代 SSH 一键部署（凭据只存手机 Keychain）。测速前同样要关代理/VPN。</p>
-  <p><a href="https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.0">下载 EdgeForge 0.1.0（未签名 IPA，需自行签名安装）</a> · <a href="https://github.com/XWF8188/edgeIP-forge">GitHub 仓库</a></p>
+  <h2>iOS App · EdgeForge 0.1.1</h2>
+  <p>原生 iOS App（最低 iOS 26），把两个模块都搬进手机：CF 多地区优选测速、RackNerd 四机房测速（TCP 连接近似，非 ping，含下载测速）、中转 / 自建反代 SSH 一键部署（凭据只存手机 Keychain）。测速前同样要关代理/VPN。</p>
+  <p><a href="https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.1">下载 EdgeForge 0.1.1（未签名 IPA，需自行签名安装）</a> · <a href="https://github.com/XWF8188/edgeIP-forge">GitHub 仓库</a></p>
 </section>
 </main>
 <footer>
@@ -922,12 +922,12 @@ function buildCfCommand(opts) {
   return cfDownloadAndRun(win, run, opts.mirror);
 }
 
-/* 模块二①：DMIT 机房测速命令 */
-function buildDmitSpeedCommand(opts) {
+/* 模块二①：RackNerd 机房测速命令 */
+function buildRacknerdSpeedCommand(opts) {
   opts = opts || {};
   var win = cfIsWindows(opts);
   var isp = cfIsp(opts.isp);
-  return cfDownloadAndRun(win, (win ? "py" : "python3") + " cf-best.py --dmit"
+  return cfDownloadAndRun(win, (win ? "py" : "python3") + " cf-best.py --racknerd"
     + (isp === "telecom" ? "" : " --isp " + cfQuoteFor(win, isp)), opts.mirror);
 }
 
@@ -1108,7 +1108,7 @@ var CFForge = {
   shellQuote: cfShellQuote,
   psQuote: cfPsQuote,
   buildCfCommand: buildCfCommand,
-  buildDmitSpeedCommand: buildDmitSpeedCommand,
+  buildRacknerdSpeedCommand: buildRacknerdSpeedCommand,
   buildRelayCommand: buildRelayCommand,
   buildRelayUninstallCommand: buildRelayUninstallCommand,
   RANGES_V4: CF_RANGES_V4,
@@ -1218,21 +1218,21 @@ if (typeof document !== "undefined") {
       $("copied-phone-cmd-statically").hidden = true;
       $("copied-phone-cmd-win").hidden = true;
       /* 模块二测速与模块一共用运营商标签 */
-      $("dmit-speed-cmd").textContent =
-        CFForge.buildDmitSpeedCommand({ isp: val("cf-isp") });
-      $("dmit-speed-cmd-win").textContent =
-        CFForge.buildDmitSpeedCommand({ isp: val("cf-isp"), platform: "windows" });
+      $("racknerd-speed-cmd").textContent =
+        CFForge.buildRacknerdSpeedCommand({ isp: val("cf-isp") });
+      $("racknerd-speed-cmd-win").textContent =
+        CFForge.buildRacknerdSpeedCommand({ isp: val("cf-isp"), platform: "windows" });
       var sel = $("cf-isp");
-      $("dmit-isp-label").textContent = sel.options[sel.selectedIndex].text;
-      $("copied-dmit-speed").hidden = true;
-      $("copied-dmit-speed-win").hidden = true;
+      $("racknerd-isp-label").textContent = sel.options[sel.selectedIndex].text;
+      $("copied-racknerd-speed").hidden = true;
+      $("copied-racknerd-speed-win").hidden = true;
       ["jsdelivr", "raw", "statically"].forEach(function (mirror) {
-        $("dmit-speed-cmd-" + mirror).textContent =
-          CFForge.buildDmitSpeedCommand({ isp: val("cf-isp"), mirror: mirror });
-        $("dmit-speed-cmd-win-" + mirror).textContent =
-          CFForge.buildDmitSpeedCommand({ isp: val("cf-isp"), platform: "windows", mirror: mirror });
-        $("copied-dmit-speed-" + mirror).hidden = true;
-        $("copied-dmit-speed-win-" + mirror).hidden = true;
+        $("racknerd-speed-cmd-" + mirror).textContent =
+          CFForge.buildRacknerdSpeedCommand({ isp: val("cf-isp"), mirror: mirror });
+        $("racknerd-speed-cmd-win-" + mirror).textContent =
+          CFForge.buildRacknerdSpeedCommand({ isp: val("cf-isp"), platform: "windows", mirror: mirror });
+        $("copied-racknerd-speed-" + mirror).hidden = true;
+        $("copied-racknerd-speed-win-" + mirror).hidden = true;
       });
     }
 
@@ -1343,16 +1343,16 @@ if (typeof document !== "undefined") {
     ["jsdelivr", "raw", "statically"].forEach(function (mirror) {
       bindCopy("copy-cf-" + mirror, "cf-cmd-" + mirror, "copied-cf-" + mirror);
       bindCopy("copy-cf-win-" + mirror, "cf-cmd-win-" + mirror, "copied-cf-win-" + mirror);
-      bindCopy("copy-dmit-speed-" + mirror, "dmit-speed-cmd-" + mirror, "copied-dmit-speed-" + mirror);
-      bindCopy("copy-dmit-speed-win-" + mirror, "dmit-speed-cmd-win-" + mirror, "copied-dmit-speed-win-" + mirror);
+      bindCopy("copy-racknerd-speed-" + mirror, "racknerd-speed-cmd-" + mirror, "copied-racknerd-speed-" + mirror);
+      bindCopy("copy-racknerd-speed-win-" + mirror, "racknerd-speed-cmd-win-" + mirror, "copied-racknerd-speed-win-" + mirror);
     });
     bindCopy("copy-phone-cmd", "phone-cmd", "copied-phone-cmd");
     bindCopy("copy-phone-cmd-jsdelivr", "phone-cmd-jsdelivr", "copied-phone-cmd-jsdelivr");
     bindCopy("copy-phone-cmd-raw", "phone-cmd-raw", "copied-phone-cmd-raw");
     bindCopy("copy-phone-cmd-statically", "phone-cmd-statically", "copied-phone-cmd-statically");
     bindCopy("copy-phone-cmd-win", "phone-cmd-win", "copied-phone-cmd-win");
-    bindCopy("copy-dmit-speed", "dmit-speed-cmd", "copied-dmit-speed");
-    bindCopy("copy-dmit-speed-win", "dmit-speed-cmd-win", "copied-dmit-speed-win");
+    bindCopy("copy-racknerd-speed", "racknerd-speed-cmd", "copied-racknerd-speed");
+    bindCopy("copy-racknerd-speed-win", "racknerd-speed-cmd-win", "copied-racknerd-speed-win");
     bindCopy("copy-relay", "relay-cmd", "copied-relay");
     bindCopy("copy-relay-win", "relay-cmd-win", "copied-relay-win");
     bindCopy("copy-relay-uninstall", "relay-uninstall-cmd", "copied-relay-uninstall");

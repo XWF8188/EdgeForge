@@ -145,20 +145,80 @@ final class CFScanDataTests: XCTestCase {
         XCTAssertTrue(report.contains("SNI/Host 保持 tunnel.example.com"))
     }
 
-    func testBuildDmitReport() {
+    // MARK: - RackNerd
+
+    func testRackNerdTargets() {
+        let targets = CFScanData.rackNerdTargets
+        XCTAssertEqual(targets.count, 4)
+        // 洛杉矶 DC-03 置顶主推
+        XCTAssertEqual(targets[0].label, "洛杉矶 DC-03（主推）")
+        XCTAssertEqual(targets[0].ip, "107.174.51.158")
+        XCTAssertEqual(targets[0].lgHost, "lg-lax03.racknerd.com")
+        XCTAssertEqual(targets[0].downloadURL?.absoluteString,
+                       "https://lg-lax03.racknerd.com/test_files/10MB.test")
+        XCTAssertEqual(targets.map(\.ip),
+                       ["107.174.51.158", "204.13.154.3",
+                        "192.210.207.88", "192.3.253.2"])
+        XCTAssertEqual(targets.map(\.lgHost),
+                       ["lg-lax03.racknerd.com", "lg-lax02.racknerd.com",
+                        "lg-sj.racknerd.com", "lg-sea.racknerd.com"])
+        // 线路口径统一：普通 BGP、非大陆优化
+        for target in targets {
+            XCTAssertTrue(target.note.contains("普通 BGP 线路"), target.label)
+            XCTAssertTrue(target.note.contains("非大陆优化"), target.label)
+            XCTAssertEqual(target.downloadURL?.absoluteString,
+                           "https://\(target.lgHost)/test_files/10MB.test")
+        }
+        // DC-02 如实注明 LG 页核实日不可达、下载可能失败
+        XCTAssertTrue(targets[1].note.contains("LG 页核实日不可达"))
+        XCTAssertTrue(targets[1].note.contains("下载可能失败"))
+    }
+
+    func testBuildRackNerdReport() {
         let results = [
-            CFScanData.DmitResult(target: CFScanData.dmitTargets[0],
-                              avgMs: 38, failurePercent: 0),
-            CFScanData.DmitResult(target: CFScanData.dmitTargets[1],
-                              avgMs: nil, failurePercent: 100),
+            CFScanData.RackNerdResult(target: CFScanData.rackNerdTargets[0],
+                                      avgMs: 175, failurePercent: 0,
+                                      downloadMbps: 42.5),
+            CFScanData.RackNerdResult(target: CFScanData.rackNerdTargets[1],
+                                      avgMs: nil, failurePercent: 100,
+                                      downloadMbps: nil),
         ]
-        let report = CFScanData.buildDmitReport(results: results, isp: "电信",
-                                            now: Date(timeIntervalSince1970: 0))
+        let report = CFScanData.buildRackNerdReport(
+            results: results, isp: "电信",
+            now: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(report.contains("# RackNerd 机房测速报告"))
+        XCTAssertTrue(report.contains("官方 Looking Glass"))
+        XCTAssertTrue(report.contains("核实日期 2026-12-29"))
+        XCTAssertTrue(report.contains("洛杉矶 DC-02 的 LG 页"))
+        XCTAssertTrue(report.contains("核实日不可达"))
         XCTAssertTrue(report.contains("TCP 连接测时近似"))
         XCTAssertTrue(report.contains("非 ping"))
-        XCTAssertTrue(report.contains("东京 TYO Pro"))
+        XCTAssertTrue(report.contains("测的是 Looking Glass 服务器"))
+        XCTAssertTrue(report.contains("不是 VPS 实例"))
+        XCTAssertTrue(report.contains("普通 BGP 线路，非大陆优化"))
+        XCTAssertTrue(report.contains("| 下载 Mbps |"))
+        XCTAssertTrue(report.contains("洛杉矶 DC-03（主推）"))
+        XCTAssertTrue(report.contains("42.5"))
         XCTAssertTrue(report.contains("测不通"))
-        XCTAssertTrue(report.contains("建议：本次 电信 下 东京 TYO Pro 表现最好"))
+        XCTAssertTrue(report.contains("| - |"))
+        XCTAssertTrue(report.contains("建议：本次 电信 下 洛杉矶 DC-03（主推） 表现最好"))
+        XCTAssertTrue(report.contains("160-190ms"))
+        XCTAssertTrue(report.contains("晚高峰"))
+    }
+
+    func testBuildRackNerdReportAllFailed() {
+        let results = CFScanData.rackNerdTargets.map {
+            CFScanData.RackNerdResult(target: $0, avgMs: nil,
+                                      failurePercent: 100,
+                                      downloadMbps: nil)
+        }
+        let report = CFScanData.buildRackNerdReport(
+            results: results, isp: "电信",
+            now: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(report.contains("全部测不通"))
+        XCTAssertTrue(report.contains("各机房 Looking Glass 页"))
+        XCTAssertTrue(report.contains("lg-lax03.racknerd.com"))
+        XCTAssertTrue(report.contains("lg-sea.racknerd.com"))
     }
 
     // MARK: - trace 解析

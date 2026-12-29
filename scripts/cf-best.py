@@ -7,7 +7,10 @@ cf-best.py — edgeIP-forge 测速脚本（Python 3 标准库，Windows/macOS/Li
   1) CF 多地区优选（默认）：扫 Cloudflare 官方 IPv4 段，按实际落点机房（colo）
      分组排名（日本首选，另有韩国/香港/台湾/新加坡/荷兰/德国/美国），输出优选 IP 名单报告。
      原理：优选 IP 必须是 CF 官方 IP；节点地址填 IP，SNI/Host 填你的隧道域名。
-  2) DMIT 机房测速（--dmit，想买 DMIT 时选机房用）：测 DMIT 东京/香港/洛杉矶测试 IP 的延迟丢包，帮选机房。
+  2) RackNerd 机房测速（--racknerd，想买 RackNerd 时选机房用）：测洛杉矶
+     DC-03（主推）/ 洛杉矶 DC-02 / 圣何塞 / 西雅图四机房 Looking Glass 服务器的
+     延迟、丢包与下载速度，帮选机房。普通 BGP、非大陆优化，延迟 160-190ms
+     量级仅参考；测的是 Looking Glass 服务器，近似机房网络，不是 VPS 实例。
 
 提醒：测速时关掉代理/VPN（否则测的是代理线路）；晚高峰（20:30-23:00）测最准；
 电信、联通要分开测两份名单。优选 IP 会随 CF 路由变化失效，建议定期重测。
@@ -45,7 +48,7 @@ import sys
 import time
 import urllib.request
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # ---------------------------------------------------------------------------
 # 基础数据
@@ -90,13 +93,25 @@ def normalize_isp(value):
     text = str(value or "").strip()
     return ISP_ALIASES.get(text.lower(), ISP_ALIASES.get(text, "其它"))
 
-# DMIT 官方公开测试 IP（来源：lg.dmit.sh 及公开评测整理，核实日期 2026-12-24；
-# 测试 IP 可能随商家调整变化，测不通不代表机房不好，可去 lg.dmit.sh 查最新）
-DMIT_TARGETS = [
-    ("东京 TYO Pro", "191.222.210.210", "回程 CN2 GIA 优化"),
-    ("香港 HKG Pro", "191.222.216.216", "电信 CN2 GIA / 联通优化 / 移动 CMI"),
-    ("洛杉矶 LAX Pro", "179.255.100.100", "三网回程强制 CN2 GIA"),
-    ("洛杉矶 LAX EB", "154.17.229.24", "联通 AS9929 + 移动 CMIN2（电信跨网）"),
+# RackNerd 四机房 Looking Glass（来源：RackNerd 官方 Looking Glass，
+# 核实日期 2026-12-29；洛杉矶 DC-03 为主推、置顶。普通 BGP、非大陆优化，
+# 延迟 160-190ms 量级仅参考；测的是 Looking Glass 服务器，近似机房网络，
+# 不是 VPS 实例，实际实例表现可能不同。下载测速文件为各机房
+# https://<lgHost>/test_files/10MB.test，脚本用 Range 只下约 2MB。
+# 洛杉矶 DC-02 例外如实注明：官方 Looking Glass 页核实日 http/https 均空回复，
+# 下表 IP 为第三方一致记载且 443/80 实测 open，下载测速可能失败（显示 -），
+# 测不通不代表机房不好，可去 RackNerd 官方 Looking Glass 查最新。）
+# 每项：(label, ip, lgHost, note)
+RACKNERD_TARGETS = [
+    ("洛杉矶 DC-03（主推）", "107.174.51.158", "lg-lax03.racknerd.com",
+     "普通 BGP，非大陆优化"),
+    ("洛杉矶 DC-02", "204.13.154.3", "lg-lax02.racknerd.com",
+     "普通 BGP，非大陆优化；官方 Looking Glass 页核实日 http/https 均空回复，"
+     "IP 为第三方一致记载且 443/80 实测 open，下载测速可能失败"),
+    ("圣何塞", "192.210.207.88", "lg-sj.racknerd.com",
+     "普通 BGP，非大陆优化"),
+    ("西雅图", "192.3.253.2", "lg-sea.racknerd.com",
+     "普通 BGP，非大陆优化"),
 ]
 
 # Cloudflare 支持的 HTTPS 端口（官方公布的六个）。同一 IP 不同端口在运营商处
@@ -166,7 +181,7 @@ def expand_combos(ips, ports):
 def fetch_cf_ranges(timeout=5):
     """尝试从 CF 官网更新 IP 段，失败用内置列表。返回 (ranges, 来源说明)。"""
     try:
-        req = urllib.request.Request(CF_RANGES_URL, headers={"User-Agent": "cf-best/0.1.0"})
+        req = urllib.request.Request(CF_RANGES_URL, headers={"User-Agent": "cf-best/0.1.1"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             text = resp.read().decode("utf-8", "replace")
         ranges = []
@@ -223,7 +238,7 @@ def https_get_via_ip(ip, host, path, timeout=6.0, max_bytes=65536, port=443):
     raw = socket.create_connection((ip, port), timeout=timeout)
     try:
         with ctx.wrap_socket(raw, server_hostname=host) as tls:
-            req = ("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: cf-best/0.1.0\r\n"
+            req = ("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: cf-best/0.1.1\r\n"
                    "Accept: */*\r\nConnection: close\r\n\r\n" % (path, host))
             tls.sendall(req.encode("ascii"))
             chunks = []
@@ -287,7 +302,7 @@ def download_speed(ip, nbytes=5_000_000, timeout=10.0, port=443):
         with ctx.wrap_socket(raw, server_hostname=SPEED_HOST) as tls:
             tls.settimeout(timeout)
             req = ("GET /__down?bytes=%d HTTP/1.1\r\nHost: %s\r\n"
-                   "User-Agent: cf-best/0.1.0\r\nConnection: close\r\n\r\n"
+                   "User-Agent: cf-best/0.1.1\r\nConnection: close\r\n\r\n"
                    % (nbytes, SPEED_HOST))
             tls.sendall(req.encode("ascii"))
             header_done = False
@@ -591,7 +606,7 @@ def build_report(results, regions, keep, isp, domain, notes=None, now=None,
 
 
 # ---------------------------------------------------------------------------
-# DMIT 测速
+# RackNerd 测速
 # ---------------------------------------------------------------------------
 
 def parse_ping_output(text):
@@ -644,54 +659,115 @@ def tcp_probe(ip, tries=5):
     return sum(times) / len(times), (tries - len(times)) * 100.0 / tries
 
 
-def run_dmit(args):
+def racknerd_download_speed(lg_host, nbytes=2_000_000, timeout=15.0):
+    """从机房 Looking Glass 的 10MB.test 用 Range 只下约 nbytes 算 Mbps。
+
+    失败（超时、HTTP 错误、数据太少等）返回 None，报告里显示 -。
+    服务器若忽略 Range 返回整个文件，也只读到 nbytes 就停，不下满 10MB。
+    计时含建连与首字节，属近似值，只作机房间横向参考。
+    """
+    url = "https://%s/test_files/10MB.test" % lg_host
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "cf-best/%s" % __version__,
+        "Range": "bytes=0-%d" % (nbytes - 1),
+    })
+    start = time.perf_counter()
+    got = 0
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) not in (200, 206):
+                return None
+            while got < nbytes:
+                if time.perf_counter() - start > timeout:
+                    break
+                chunk = resp.read(min(65536, nbytes - got))
+                if not chunk:
+                    break
+                got += len(chunk)
+    except Exception:
+        return None
+    elapsed = time.perf_counter() - start
+    if got < 100_000 or elapsed <= 0:
+        return None
+    return got * 8 / elapsed / 1_000_000.0
+
+
+def build_racknerd_report(rows, isp, now=None):
+    """纯函数：由 RackNerd 四机房测速结果生成 Markdown 报告。
+
+    rows 每项含 label/ip/lg_host/note/avg/loss/method/speed_mbps，
+    avg 或 speed_mbps 为 None 时如实写测不通 / -，不编造数字。
+    """
+    now = now or datetime.datetime.now()
+    ok = [r for r in rows if r.get("avg") is not None]
+    ok.sort(key=lambda r: (r.get("loss") or 0, r["avg"]))
+    out = ["# RackNerd 机房测速报告", "",
+           "- 脚本版本：edgeIP-forge cf-best %s" % __version__,
+           "- 时间：%s" % now.strftime("%Y-%m-%d %H:%M:%S"),
+           "- 运营商标签：%s" % isp,
+           "- 测试对象：RackNerd 四机房 Looking Glass 服务器"
+           "（官方 Looking Glass，核实日期 2026-12-29；洛杉矶 DC-03 主推置顶）",
+           "- 说明：普通 BGP、非大陆优化，延迟 160-190ms 量级仅参考；"
+           "测的是 Looking Glass 服务器，近似机房网络，不是 VPS 实例，"
+           "实际实例表现可能不同。下载测速为各机房 10MB.test 用 Range 只下约 2MB，"
+           "失败显示 -。", "",
+           "| 机房 | 测试 IP | Looking Glass | 平均延迟 ms | 丢包 % | 下载 Mbps | 线路说明 |",
+           "|---|---|---|---|---|---|---|"]
+    for r in rows:
+        avg = "%.0f" % r["avg"] if r.get("avg") is not None else "测不通"
+        loss = "%.0f" % r["loss"] if r.get("loss") is not None else "-"
+        speed = ("%.1f" % r["speed_mbps"]
+                 if r.get("speed_mbps") else "-")
+        out.append("| %s | %s | %s | %s | %s | %s | %s |"
+                   % (r["label"], r["ip"], r["lg_host"], avg, loss, speed,
+                      r["note"]))
+    out.append("")
+    if ok:
+        best = ok[0]
+        best_speed = ("%.1f Mbps" % best["speed_mbps"]
+                      if best.get("speed_mbps") else "-（下载测速失败）")
+        out.append("建议：本次 %s 下 %s 表现最好（平均 %.0f ms、丢包 %s%%、"
+                   "下载 %s）。普通 BGP、非大陆优化，延迟 160-190ms 量级仅参考，"
+                   "买机前建议晚高峰再测一轮确认；测的是 Looking Glass 服务器"
+                   "近似机房网络，不是 VPS 实例。"
+                   % (isp, best["label"], best["avg"],
+                      ("%.0f" % best["loss"])
+                      if best.get("loss") is not None else "?",
+                      best_speed))
+    else:
+        out.append("全部测不通：请确认已关代理；Looking Glass 地址可能已变更，"
+                   "可去 RackNerd 官方 Looking Glass 查最新测试地址。")
+    out.append("")
+    return "\n".join(out)
+
+
+def run_racknerd(args):
     now = datetime.datetime.now()
-    print("DMIT 机房测速（测试 IP 来源 lg.dmit.sh 公开信息，核实日期 2026-12-24）")
-    print("提醒：关代理、晚高峰测最准；电信/联通分开测。")
+    print("RackNerd 机房测速（四机房 Looking Glass 服务器，"
+          "核实日期 2026-12-29；洛杉矶 DC-03 主推置顶）")
+    print("提醒：关代理、晚高峰测最准；电信/联通分开测。普通 BGP、非大陆优化，"
+          "延迟 160-190ms 量级仅参考；测的是 Looking Glass 服务器近似机房网络，"
+          "不是 VPS 实例。")
     rows = []
-    for label, ip, note in DMIT_TARGETS:
-        print("测 %s %s …" % (label, ip))
+    for label, ip, lg_host, note in RACKNERD_TARGETS:
+        print("测 %s %s（%s）…" % (label, ip, lg_host))
         avg, loss = ping_host(ip, args.ping_count)
         method = "ping"
         if avg is None:
             avg, loss = tcp_probe(ip)
             method = "TCP 连接（ping 无结果降级）"
-        rows.append({"label": label, "ip": ip, "note": note,
-                     "avg": avg, "loss": loss, "method": method})
         if avg is not None:
             print("  平均 %.0f ms，丢包 %s%%（%s）"
                   % (avg, ("%.0f" % loss) if loss is not None else "?", method))
         else:
             print("  测不通（%s）" % method)
-
-    ok = [r for r in rows if r["avg"] is not None]
-    ok.sort(key=lambda r: (r["loss"] or 0, r["avg"]))
-    out = ["# DMIT 机房测速报告", "",
-           "- 脚本版本：edgeIP-forge cf-best %s" % __version__,
-           "- 时间：%s" % now.strftime("%Y-%m-%d %H:%M:%S"),
-           "- 运营商标签：%s" % args.isp,
-           "- 测试 IP 来源：lg.dmit.sh 公开信息，核实日期 2026-12-24", "",
-           "| 机房 | 测试 IP | 平均延迟 ms | 丢包 % | 线路 |",
-           "|---|---|---|---|---|"]
-    for r in rows:
-        avg = "%.0f" % r["avg"] if r["avg"] is not None else "测不通"
-        loss = "%.0f" % r["loss"] if r["loss"] is not None else "-"
-        out.append("| %s | %s | %s | %s | %s |"
-                   % (r["label"], r["ip"], avg, loss, r["note"]))
-    out.append("")
-    if ok:
-        best = ok[0]
-        out.append("建议：本次 %s 下 %s 表现最好（平均 %.0f ms、丢包 %s%%）。"
-                   "买机前建议晚高峰再测一轮确认；电信+联通双线优先 Pro 系列"
-                   "（回程 CN2 GIA），EB 对联通友好但电信跨网，T1 无回国优化。"
-                   % (args.isp, best["label"], best["avg"],
-                      ("%.0f" % best["loss"]) if best["loss"] is not None else "?"))
-    else:
-        out.append("全部测不通：请确认已关代理；测试 IP 可能已变更，"
-                   "可去 lg.dmit.sh 查最新测试地址。")
-    out.append("")
-    return "\n".join(out)
-
+        speed = racknerd_download_speed(lg_host)
+        print("  下载 %s（10MB.test Range 约 2MB）"
+              % (("%.1f Mbps" % speed) if speed else "-（下载测速失败）"))
+        rows.append({"label": label, "ip": ip, "lg_host": lg_host,
+                     "note": note, "avg": avg, "loss": loss,
+                     "method": method, "speed_mbps": speed})
+    return build_racknerd_report(rows, args.isp, now=now)
 
 # ---------------------------------------------------------------------------
 # 主入口
@@ -731,7 +807,7 @@ def prepare_output_path(output="", now=None):
 def parse_args(argv=None):
     """解析参数并填默认值（--phone 时用手机版默认值）。可被单元测试直接调用。"""
     p = argparse.ArgumentParser(
-        description="edgeIP-forge 测速：CF 多地区优选 IP / DMIT 机房测速。"
+        description="edgeIP-forge 测速：CF 多地区优选 IP / RackNerd 机房测速。"
                     "测速前请关掉代理，晚高峰测最准。")
     p.add_argument("--version", action="version",
                    version="edgeIP-forge cf-best %s" % __version__,
@@ -754,9 +830,13 @@ def parse_args(argv=None):
     p.add_argument("--no-speed", action="store_true", help="跳过下载测速，只按延迟排名")
     p.add_argument("--speed-bytes", type=int, default=None,
                    help="每 IP 下载测速字节数（默认 5MB，--phone 时 2MB，省流量）")
-    p.add_argument("--dmit", action="store_true", help="DMIT 机房测速模式")
+    p.add_argument("--racknerd", action="store_true",
+                   help="RackNerd 机房测速模式（洛杉矶 DC-03 主推 / DC-02、"
+                        "圣何塞、西雅图四机房，普通 BGP、非大陆优化）")
+    p.add_argument("--dmit", action="store_true", dest="dmit",
+                   help="旧名兼容别名：已更名为 --racknerd，现测 RackNerd 机房")
     p.add_argument("--ping-count", type=int, default=None,
-                   help="DMIT 模式 ping 包数（默认 10，--phone 时 6）")
+                   help="RackNerd 模式 ping 包数（默认 10，--phone 时 6）")
     p.add_argument("--phone", action="store_true",
                    help="手机模式（a-Shell mini 等终端 App）：降低并发与抽样量、"
                         "减小测速体积，防发热和被运营商限速，报告更紧凑")
@@ -784,6 +864,9 @@ def parse_args(argv=None):
         args.sample_adjusted_from = args.sample
         args.sample = max(40, -(-args.sample // len(args.ports)))
 
+    # --dmit 旧名别名：测的仍是 RackNerd，main 里会打印更名提示防名实不符
+    if args.dmit:
+        args.racknerd = True
     args.isp = normalize_isp(args.isp)
     args.regions = [r.strip().lower() for r in args.regions.split(",") if r.strip()]
     unknown = [r for r in args.regions if r not in REGION_NAME]
@@ -807,11 +890,13 @@ def main(argv=None):
 
     now = datetime.datetime.now()
     if args.dmit:
-        report = run_dmit(args)
+        print("--dmit 已更名为 --racknerd，现测 RackNerd 机房")
+    if args.racknerd:
+        report = run_racknerd(args)
     else:
         if not args.domain:
             print("错误：CF 优选模式需要 --domain 隧道域名"
-                  "（或加 --dmit 测 DMIT 机房）",
+                  "（或加 --racknerd 测 RackNerd 机房）",
                   file=sys.stderr)
             return 2
         results, notes = run_cf_scan(args)

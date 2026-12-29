@@ -25,7 +25,7 @@
    SNI / Host 保持隧道域名。原节点行留着备用。
 4. 晚高峰（20–23 点）复测，以晚高峰结果为准。变卡就重测换 IP。
 
-注意：优选 IP 必须是 CF 官方 IP，DMIT 的 IP 不能当优选 IP。
+注意：优选 IP 必须是 CF 官方 IP，RackNerd 的 IP 不能当优选 IP（优选必须是 CF 官方 IP）。
 某地区无落点属正常。电信 / 联通 / 移动分开测、分开用。
 
 下载镜像（主地址不通时换）：
@@ -49,16 +49,28 @@
 
 插电、连 WiFi、晚高峰测更准。
 
-## 三、DMIT 选型
+也可以用 iOS App「EdgeForge 0.1.1」（最低 iOS 26）：CF 多地区优选、
+RackNerd 四机房测速（含下载测速，TCP 连接近似、非 ping）、中转 / 自建反代
+SSH 一键部署都在 App 内。下载：[EdgeForge v0.1.1 Release](https://github.com/XWF8188/edgeIP-forge/releases/tag/edgeforge-v0.1.1)
+（未签名 IPA，需自行签名安装）。
 
-| 系列 | 线路 | 适合 |
+## 三、RackNerd 选机房
+
+四机房均为普通 BGP、非大陆优化，延迟 160–190ms 量级仅参考，下单预期
+就按普通 BGP 放。测的是各机房 Looking Glass 服务器，近似机房网络，不是 VPS
+实例，实际实例表现可能不同（核实日期 2026-12-29，官方 Looking Glass）。
+
+| 机房 | Looking Glass | 说明 |
 | --- | --- | --- |
-| Pro | CN2 GIA | 电信优先 |
-| EB | 联通 9929 / 移动 CMIN2 | 联通、移动 |
-| T1 | 无优化 | 普通海外机器 |
+| 洛杉矶 DC-03（主推） | lg-lax03.racknerd.com | 普通 BGP，非大陆优化 |
+| 洛杉矶 DC-02 | lg-lax02.racknerd.com | 普通 BGP，非大陆优化；官方页核实日 http/https 均空回复，IP 为第三方一致记载且 443/80 实测 open，下载测速可能失败 |
+| 圣何塞 | lg-sj.racknerd.com | 普通 BGP，非大陆优化 |
+| 西雅图 | lg-sea.racknerd.com | 普通 BGP，非大陆优化 |
 
-下单前先测机房延迟：生成器模块二有测速命令，或本地跑 `cf-best.py --dmit`。
-中转机选最低配够用，预算花在线路上。
+下单前先测机房：生成器模块二有测速命令，或本地跑 `cf-best.py --racknerd`
+（脚本当前版本 0.1.1），测四机房延迟、丢包与下载速度（下载为各机房
+10MB.test 用 Range 只下约 2MB，失败显示 -）。晚高峰再测一轮，以晚高峰
+结果为准。中转机选最低配够用。
 
 ## 四、中转 / 自建反代
 
