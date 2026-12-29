@@ -6,8 +6,8 @@ on:
 
 jobs:
   build:
-    # macos-26 runner 排队超时被取消（2026-12-29 两轮），改 macos-15 并选其自带的 Xcode 26
-    runs-on: macos-15
+    # arm64 macOS runner 容量不足排队 15 分钟被取消（2026-12-29 三轮），改 Intel runner 并选其自带的 Xcode 26
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: ios
