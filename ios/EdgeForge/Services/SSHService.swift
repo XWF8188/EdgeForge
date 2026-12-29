@@ -807,9 +807,10 @@ extension SSHService {
             outcome.metrics = .failed(
                 "状态采集命令失败（退出码 \(failed.exitCode)）")
         } catch {
-            outcome.metrics = .failed("状态采集失败：\(friendlyMessage(
+            let reason = friendlyMessage(
                 for: error, delegate: delegate, authDelegate: authDelegate,
-                keyProblem: nil))")
+                keyProblem: nil)
+            outcome.metrics = .failed("状态采集失败：" + reason)
         }
         try? await client.close()
         return outcome
