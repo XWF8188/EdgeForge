@@ -483,9 +483,10 @@ enum SSHService {
                 + "输出单行/总量有界截断）…"))
             let timeoutMarker = "EDGEFORGE_TIMEOUT_"
                 + UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            let wrapped = "bash -c \(shellQuoted(remoteTimeoutCommand(
+            let inner = remoteTimeoutCommand(
                 command: command, seconds: commandTimeoutSeconds,
-                shell: "bash", timeoutMarker: timeoutMarker)))"
+                shell: "bash", timeoutMarker: timeoutMarker)
+            let wrapped = "bash -c " + shellQuoted(inner)
             // 本地截止兜底：远端 watchdog 失效/无 setsid+timeout
             // 时，到点主动断开，不无限等（远端进程可能残留，
             // 失败文案如实说明）。
@@ -1021,9 +1022,10 @@ extension SSHService {
         do {
             let marker = "EDGEFORGE_TIMEOUT_"
                 + UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            let wrapped = "sh -c \(shellQuoted(remoteTimeoutCommand(
+            let inner = remoteTimeoutCommand(
                 command: ServerMetricsParser.command, seconds: 30,
-                shell: "sh", timeoutMarker: marker)))"
+                shell: "sh", timeoutMarker: marker)
+            let wrapped = "sh -c " + shellQuoted(inner)
             let stream = try await client.executeCommandStream(wrapped)
             var decoder = IncrementalUTF8Decoder()
             var filter = BoundedOutputFilter(
