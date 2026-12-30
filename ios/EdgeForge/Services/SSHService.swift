@@ -629,7 +629,7 @@ enum SSHService {
                 message: "连接超时：检查主机地址/端口、服务器是否开机、"
                     + "防火墙是否放行 SSH 端口。")))
         }
-        return try await withCheckedContinuation { continuation in
+        return try await withCheckedThrowingContinuation { continuation in
             box.install { result in
                 continuation.resume(with: result)
             }
@@ -778,7 +778,7 @@ extension SSHService {
         let box = OneShotContinuationBox<TCPCheckResult>()
         let start = DispatchTime.now()
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
+            await withCheckedThrowingContinuation { continuation in
                 box.install(continuation)
                 let queue = DispatchQueue.global(qos: .utility)
                 let timeoutWork = DispatchWorkItem {
