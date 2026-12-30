@@ -4,7 +4,7 @@ import Foundation
 /// 全部移植自 scripts/cf-best.py（权威逻辑），口径保持一致；
 /// 本文件不做任何网络 IO，可直接单测。
 enum CFScanData {
-    static let version = "0.1.8"
+    static let version = "0.1.9"
 
     /// Cloudflare 官方 IPv4 段（内置兜底；启动时尝试从官网更新，照抄脚本）
     static let builtinRanges = [
@@ -819,7 +819,7 @@ enum CFScanData {
         var id: String { target.id }
     }
 
-    /// BandwagonHost（搬瓦工）无公开 Looking Glass（官方 LG 在
+    /// BandwagonHost 无公开 Looking Glass（官方 LG 在
     /// KiwiVM 登录后），下表测试 IP 为第三方目录一致记载
     /// （核实日期 2026-12-29），无官方归属依据，结果是该第三方
     /// IP 的 TCP 近似延迟、不代表官方机房延迟；线路口径为目录

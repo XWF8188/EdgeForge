@@ -329,7 +329,7 @@ struct DatacenterView: View {
     @StateObject private var rackNerdEngine = RackNerdEngine()
     @StateObject private var bandwagonEngine = ProviderEngine(
         provider: "BandwagonHost", targets: CFScanData.bandwagonTargets,
-        sourceNote: "搬瓦工无公开 Looking Glass（官方 LG 在 KiwiVM 登录后），"
+        sourceNote: "BandwagonHost 无公开 Looking Glass（官方 LG 在 KiwiVM 登录后），"
             + "测试 IP 为第三方目录一致记载、无官方归属依据，核实日期 "
             + "2026-12-29；结果是该第三方 IP 的 TCP 近似延迟，不代表"
             + "官方机房延迟",
@@ -391,7 +391,7 @@ struct DatacenterView: View {
                 dmitSection
                 rackNerdSection
                 providerSection(
-                    title: "BandwagonHost 搬瓦工",
+                    title: "BandwagonHost",
                     subtitle: "无公开 LG · 第三方测试 IP · 只测 TCP 延迟",
                     note: "无公开 Looking Glass，测试 IP 为第三方目录"
                         + "记载，只测 TCP 近似延迟，结果不代表官方机房延迟。",
@@ -696,7 +696,7 @@ struct DatacenterView: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.title3.weight(.bold))
+                        .font(.body)
                         .foregroundStyle(Color.primary)
                     Text(subtitle)
                         .font(.caption)

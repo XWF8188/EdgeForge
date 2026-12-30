@@ -18,7 +18,7 @@ cf-best.py — EdgeForge 测速脚本（Python 3 标准库，Windows/macOS/Linux
      DC-03（主推）/ 洛杉矶 DC-02 / 圣何塞 / 西雅图四机房 Looking Glass 服务器的
      延迟、丢包与下载速度，帮选机房。普通 BGP、非大陆优化，延迟 160-190ms
      量级仅参考；测的是 Looking Glass 服务器，近似机房网络，不是 VPS 实例。
-  4) BandwagonHost 搬瓦工机房测速（--bandwagon）：无公开 Looking Glass
+  4) BandwagonHost 机房测速（--bandwagon）：无公开 Looking Glass
      （官方 LG 在 KiwiVM 登录后），测试 IP 为第三方目录一致记载、线路口径
      非官方承诺；无公开下载测速文件，只测延迟。
   5) Vultr 机房测速（--vultr）：官方 Looking Glass 测试 IP + 100MB 下载
@@ -62,7 +62,7 @@ import sys
 import time
 import urllib.request
 
-__version__ = "0.1.8"
+__version__ = "0.1.9"
 
 # ---------------------------------------------------------------------------
 # 基础数据
@@ -180,7 +180,7 @@ RACKNERD_TARGETS = [
      "普通 BGP，非大陆优化"),
 ]
 
-# BandwagonHost 搬瓦工（无公开 Looking Glass，官方 LG 在 KiwiVM 登录后；
+# BandwagonHost（无公开 Looking Glass，官方 LG 在 KiwiVM 登录后；
 # 下表测试 IP 为第三方目录一致记载、无官方归属依据，结果不代表官方
 # 机房延迟，核实日期 2026-12-29，线路口径为
 # 目录记载、非官方承诺；无公开下载测速文件，只测延迟。）
@@ -1184,7 +1184,7 @@ def parse_args(argv=None):
                         "洛杉矶 LAX Pro 为 CN2 GIA 优化，洛杉矶 LAX EB 为"
                         "联通 AS9929 + 移动 CMIN2；ping 优先、TCP 降级）")
     p.add_argument("--bandwagon", action="store_true",
-                   help="BandwagonHost 搬瓦工机房测速（无公开 Looking Glass，"
+                   help="BandwagonHost 机房测速（无公开 Looking Glass，"
                         "测试 IP 第三方目录记载，只测延迟）")
     p.add_argument("--vultr", action="store_true",
                    help="Vultr 机房测速（东京/新加坡/洛杉矶/法兰克福，"
@@ -1259,7 +1259,7 @@ def main(argv=None):
     elif args.bandwagon:
         report = run_provider(
             args, "BandwagonHost", BANDWAGON_TARGETS,
-            "搬瓦工无公开 Looking Glass（官方 LG 在 KiwiVM 登录后），"
+            "BandwagonHost 无公开 Looking Glass（官方 LG 在 KiwiVM 登录后），"
             "测试 IP 为第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟，核实日期 2026-12-29",
             "线路口径为第三方目录记载、非官方承诺。")
     elif args.vultr:

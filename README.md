@@ -7,7 +7,7 @@ iOS App「EdgeForge」+ CF 多地区优选 + 五家机房测速 + 中转 / 自�
 
 ## 一、iOS App（EdgeForge）
 
-原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.8，最低 iOS 26，
+原生 iOS App，主屏幕显示名就是「EdgeForge」，当前版本 0.1.9，最低 iOS 26，
 源码在 `ios/`。把测速和部署都搬进手机，不用再开电脑 / a-Shell：
 
 - **CF 多地区优选**：填隧道域名一键测（逻辑与参数同 `cf-best.py` 手机版，
@@ -20,7 +20,7 @@ iOS App「EdgeForge」+ CF 多地区优选 + 五家机房测速 + 中转 / 自�
   需节点 / 客户端支持 IPv6。
 - **机房测速五分组**（可折叠展开）：DMIT（CN2 GIA 优化口径，LAX EB 为
   联通 AS9929 + 移动 CMIN2）、RackNerd / Vultr / Hetzner（普通 BGP、
-  非大陆优化，含官方下载测速）、BandwagonHost 搬瓦工（无公开 Looking
+  非大陆优化，含官方下载测速）、BandwagonHost（无公开 Looking
   Glass，测试 IP 第三方目录记载、线路非官方承诺，只测延迟）。iOS 没有
   ping，App 内用 TCP 连接测时近似（界面与报告都注明，不是 ping）；
   脚本版 ping 优先、ping 无结果才降级 TCP。
@@ -35,6 +35,7 @@ iOS App「EdgeForge」+ CF 多地区优选 + 五家机房测速 + 中转 / 自�
 - **安全操作二次确认**：部署、卸载、删除服务器、忘记指纹、首次信任指纹等先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。
 - **部署成功输出客户端地址（检测到的地址，请核对）**：按入口机 SSH 地址拼 IP:监听端口一键复制，NAT/映射端口/IPv6 可能不同需核对，SNI 不变提示。
 - **备份与恢复**：服务器列表 + 设置 + SSH 密码/私钥 + host key 指纹，口令加密备份（PBKDF2 60 万次 + AES-GCM），恢复输口令、覆盖前二次确认，明文不导出。
+- v0.1.9：relay.sh 补齐上一代命名兼容（旧路径/命令/服务卸载一并清理）、机房胶囊标题与运营商标签同字体大小颜色、BandwagonHost 去中文名；尚未真机验证。
 - v0.1.8：部署/查看状态/卸载成功才生成历史日志（不成功不生成、终端实时显示保留）、版本号移历史页最底部置中、机房测速胶囊标题加粗、五家展开描述精简；尚未真机验证。
 - v0.1.7 修复日志选择性复制（历史日志/终端/服务器信息长按选段复制，
   改只读可选文本视图；尚未真机验证）。上述 v0.1.6 新功能（机房三组、
@@ -42,7 +43,7 @@ iOS App「EdgeForge」+ CF 多地区优选 + 五家机房测速 + 中转 / 自�
   relay 沙箱均尚未真机验证。
 - **三模式外观**：日间 / 夜间 / 跟随系统，与站点一致。
 
-测速前同样要关代理 / VPN。下载：[EdgeForge v0.1.8 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.8)
+测速前同样要关代理 / VPN。下载：[EdgeForge v0.1.9 Release](https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.9)
 （未签名 IPA，需自行签名安装）。
 
 ## 二、CF 多地区优选
@@ -60,7 +61,7 @@ IPv6 段，端口与 IPv4 同套六个，抽样封顶、总耗时更长；IPv6 �
 IPv6 行是 [地址]:端口，地址填方括号内、端口填方括号后。
 
 注意：优选 IP 必须是 CF 官方 IP，机房测速的 IP 不能当优选 IP。
-测速脚本 `cf-best.py` 当前版本 0.1.8（`--version` 查看，报告头也带版本号）。
+测速脚本 `cf-best.py` 当前版本 0.1.9（`--version` 查看，报告头也带版本号）。
 
 手机也能测：生成器有网页一键（近似、分不了地区）和 a-Shell mini 脚本版（完整）。
 
@@ -79,7 +80,7 @@ IPv6 行是 [地址]:端口，地址填方括号内、端口填方括号后。
   延迟 160–190ms 量级仅参考；测的是各机房 Looking Glass 服务器，
   近似机房网络，不是 VPS 实例。洛杉矶 DC-02 官方 Looking Glass 页核实日
   http/https 均空回复、下载测速可能失败，测不通不代表机房不好。
-- **BandwagonHost 搬瓦工**（`cf-best.py --bandwagon`）：洛杉矶 DC6/DC9、
+- **BandwagonHost**（`cf-best.py --bandwagon`）：洛杉矶 DC6/DC9、
   大阪 SoftBank、香港 HK8。无公开 Looking Glass（官方 LG 在 KiwiVM
   登录后），测试 IP 为第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟、线路口径非官方承诺，
   核实日期 2026-12-29；无公开下载测速文件，只测延迟。

@@ -378,9 +378,9 @@
     </div>
   </div>
   <nav class="entry-grid" aria-label="主要入口">
-    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.8</strong><span>iOS App（最低 iOS 26），CF 优选、五家机房测速、中转部署都在手机里。</span></a>
+    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.9</strong><span>iOS App（最低 iOS 26），CF 优选、五家机房测速、中转部署都在手机里。</span></a>
     <a class="entry-card" href="#module-cf"><span class="entry-no">02 · CF 优选</span><strong>CF 多地区优选</strong><span>生成本地命令扫 CF 官方 IP 段，按地区分组、一行一个 IP:端口排名，含手机版。</span></a>
-    <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>五家机房测速</strong><span>DMIT 优化口径，RackNerd/Vultr/Hetzner 普通 BGP，搬瓦工第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟；各组生成测速命令。</span></a>
+    <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>五家机房测速</strong><span>DMIT 优化口径，RackNerd/Vultr/Hetzner 普通 BGP，BandwagonHost 第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟；各组生成测速命令。</span></a>
   </nav>
 </header>
 <main>
@@ -389,7 +389,7 @@
 <section id="edgeforge" class="module-box">
   <div class="module-head">
     <h2>一 · iOS App 下载 · EdgeForge</h2>
-    <span class="badge">v0.1.8 · 最低 iOS 26</span>
+    <span class="badge">v0.1.9 · 最低 iOS 26</span>
   </div>
   <p class="lead">原生 iOS App，主屏幕显示名就是「EdgeForge」。把测速和部署都搬进手机，不用再开电脑 / a-Shell。测速前同样要关代理 / VPN。</p>
   <div class="card">
@@ -398,7 +398,7 @@
       <div>
         <ul class="feature-list">
           <li><strong>CF 多地区优选</strong>：填隧道域名一键测，trace 样本加大、落点命中更稳；结果按地区分组、一行一个 IP:端口，点行复制，报告自动存历史可分享。可选 IPv6 优选开关（默认关）：加扫官方 IPv6 段、端口与 IPv4 同套，结果写 [地址]:端口，需节点/客户端支持 IPv6，尚未真机验证。</li>
-          <li><strong>机房测速五分组</strong>（可折叠展开）：DMIT 为 CN2 GIA 优化口径（LAX EB 除外）；RackNerd / Vultr / Hetzner 普通 BGP、非大陆优化，含官方下载测速；BandwagonHost 搬瓦工无公开 Looking Glass，测试 IP 第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟、只测延迟。App 内 TCP 连接测时近似、不是 ping；脚本版 ping 优先、TCP 降级。</li>
+          <li><strong>机房测速五分组</strong>（可折叠展开）：DMIT 为 CN2 GIA 优化口径（LAX EB 除外）；RackNerd / Vultr / Hetzner 普通 BGP、非大陆优化，含官方下载测速；BandwagonHost无公开 Looking Glass，测试 IP 第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟、只测延迟。App 内 TCP 连接测时近似、不是 ping；脚本版 ping 优先、TCP 降级。</li>
           <li><strong>部署成功输出客户端地址（检测到的地址，请核对）</strong>：按入口机 SSH 地址拼 IP:监听端口一键复制，NAT/映射端口/IPv6 可能不同需核对，SNI 不变提示。</li>
           <li><strong>备份与恢复</strong>：服务器列表 + 设置 + SSH 密码/私钥 + host key 指纹，口令加密备份（PBKDF2 60 万次 + AES-GCM），恢复输口令、覆盖前二次确认，明文不导出。</li>
           <li><strong>中转 / 自建反代一键部署</strong>：填入口机 SSH（密码或私钥，凭据只存手机 Keychain），App 内直接部署、查看状态、卸载；也可以只复制命令自己跑。</li>
@@ -407,12 +407,13 @@
           <li><strong>部署终端风界面</strong>：部署过程以终端风格界面呈现输出。</li>
           <li><strong>日志三分类</strong>：历史页按优选 IP / 机房测速 / 中转部署三类分组，每类默认展开、可折叠，展开状态记住。</li>
           <li><strong>安全操作二次确认</strong>：部署、卸载、删除服务器、忘记指纹、首次信任指纹等安全操作均先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。</li>
+          <li>v0.1.9：relay.sh 补齐上一代命名兼容（旧路径/命令/服务卸载一并清理）、机房胶囊标题与运营商标签同字体大小颜色、BandwagonHost 去中文名；尚未真机验证。</li>
           <li>v0.1.8：部署/查看状态/卸载成功才生成历史日志（不成功不生成、终端实时显示保留）、版本号移历史页最底部置中、机房测速胶囊标题加粗、五家展开描述精简；尚未真机验证。</li>
           <li>v0.1.7 修复日志选择性复制（历史日志/终端/服务器信息长按选段复制，尚未真机验证）；上述 v0.1.6 新功能与 relay 沙箱均尚未真机验证。中转/反代详细教程：<a href="https://github.com/XWF8188/EdgeForge/blob/main/docs/relay-tutorial.md">docs/relay-tutorial.md</a>。</li>
           <li><strong>三模式外观</strong>：日间 / 夜间 / 跟随系统，与本站一致。</li>
         </ul>
         <div class="actions">
-          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.8">下载 EdgeForge 0.1.8（未签名 IPA，需自行签名安装）</a>
+          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.9">下载 EdgeForge 0.1.9（未签名 IPA，需自行签名安装）</a>
           <a class="btn" href="https://github.com/XWF8188/EdgeForge">GitHub 仓库</a>
         </div>
       </div>
@@ -620,7 +621,7 @@
     <h2>三 · 机房测速 · 五家</h2>
     <span class="badge">想买哪家测哪组</span>
   </div>
-  <p class="lead">五家分开测、分开看：DMIT 是 CN2 GIA 优化口径（LAX EB 除外），RackNerd / Vultr / Hetzner 是普通 BGP、非大陆优化，BandwagonHost 搬瓦工无公开 Looking Glass、测试 IP 第三方目录记载。运营商标签与 CF 区共用（当前：<strong id="speed-isp-label">电信</strong>，在 CF 区改）。脚本 ping 优先、ping 无结果才降级 TCP；App 内则是 TCP 连接测时近似、非 ping。</p>
+  <p class="lead">五家分开测、分开看：DMIT 是 CN2 GIA 优化口径（LAX EB 除外），RackNerd / Vultr / Hetzner 是普通 BGP、非大陆优化，BandwagonHost无公开 Looking Glass、测试 IP 第三方目录记载。运营商标签与 CF 区共用（当前：<strong id="speed-isp-label">电信</strong>，在 CF 区改）。脚本 ping 优先、ping 无结果才降级 TCP；App 内则是 TCP 连接测时近似、非 ping。</p>
   <div class="speed-groups">
     <div class="card speed-group-card">
     <h3>① DMIT 分组 · CN2 GIA 优化（EB 除外）</h3>
@@ -673,7 +674,7 @@
       </details>
     </div>
     <div class="card speed-group-card">
-      <h3>③ BandwagonHost 搬瓦工分组 · 第三方测试 IP</h3>
+      <h3>③ BandwagonHost分组 · 第三方测试 IP</h3>
       <p>本地电脑运行，测洛杉矶 DC6/DC9、大阪 SoftBank、香港 HK8 延迟与丢包。无公开 Looking Glass（官方 LG 在 KiwiVM 登录后），测试 IP 为第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟、线路口径非官方承诺，核实日期 2026-12-29；无公开下载测速文件，只测延迟。运营商标签：<strong id="bandwagon-isp-label">电信</strong>。报告存到 <code>cf-best-reports/</code>。</p>
       <p class="cmd-label">Windows PowerShell</p>
       <pre><code id="bandwagon-speed-cmd-win"></code></pre>
@@ -735,7 +736,7 @@
     <h2>四 · 中转 / 自建反代</h2>
     <span class="badge">任意 VPS 都能当入口</span>
   </div>
-  <p class="lead">任意 VPS 都能当入口机。中转转给现有节点，反代转给 Cloudflare。relay.sh 0.3.0：realm 校验和校验、参数白名单、启动验监听、失败回滚；可选 EF_LISTEN_ADDR（默认 0.0.0.0 仅 IPv4，[::] 双栈未真机验证，仅命令可用）；服务沙箱：systemd 用 DynamicUser 低权用户 + ambient capability 绑低端口（如 443）+ ProtectSystem=strict 等，OpenRC 尝试 setcap 后以 nobody 运行、setcap 不可用时明示降级 root、无沙箱；沙箱尚未真机验证。</p>
+  <p class="lead">任意 VPS 都能当入口机。中转转给现有节点，反代转给 Cloudflare。relay.sh 0.3.1：realm 校验和校验、参数白名单、启动验监听、失败回滚；可选 EF_LISTEN_ADDR（默认 0.0.0.0 仅 IPv4，[::] 双栈未真机验证，仅命令可用）；服务沙箱：systemd 用 DynamicUser 低权用户 + ambient capability 绑低端口（如 443）+ ProtectSystem=strict 等，OpenRC 尝试 setcap 后以 nobody 运行、setcap 不可用时明示降级 root、无沙箱；沙箱尚未真机验证。</p>
 
   <div class="layout layout-relay">
     <div class="card relay-form-card">

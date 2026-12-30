@@ -603,7 +603,7 @@ class TestDMIT(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_is_0_1_2(self):
-        self.assertEqual(cf.__version__, "0.1.8")
+        self.assertEqual(cf.__version__, "0.1.9")
 
     def test_version_flag(self):
         import contextlib
@@ -808,3 +808,26 @@ class TestDocsCopiesInSync(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRelayLegacyCompat(unittest.TestCase):
+    """relay.sh 须兼容三代命名：edgeforge（现行）、edgeIP-forge（上一代）、
+    edge-forge（更早），任一代装的查看/卸载都不能漏。"""
+
+    def test_three_generations_covered(self):
+        root = os.path.join(os.path.dirname(__file__), "..")
+        with open(os.path.join(root, "scripts", "relay.sh"),
+                  encoding="utf-8") as f:
+            relay = f.read()
+        for token in (
+                "/usr/local/bin/edgeforge-relay", "/etc/edgeforge",
+                "/usr/local/bin/edgeIP-forge-relay",
+                "/usr/local/bin/edgeIP-forge", "/etc/edgeIP-forge",
+                'legacy_svc_name="edgeIP-forge-$1"',
+                "/etc/logrotate.d/edgeIP-forge-relay",
+                "/etc/logrotate.d/edgeIP-forge-reverse",
+                "/usr/local/bin/edge-forge-relay", "/etc/edge-forge",
+                'old_svc_name="edge-forge-$1"'):
+            self.assertIn(token, relay)
+        # 主脚本与短码命令两处卸载都要清上一代
+        self.assertGreaterEqual(relay.count("LEGACY_CONF_DIR"), 8)

@@ -22,7 +22,7 @@
 
 set -eu
 
-EF_VERSION=0.3.0
+EF_VERSION=0.3.1
 ACTION=${ACTION:-install}
 # 新参数 EF_* 优先，旧参数名兼容
 EF_MODE=${EF_MODE:-relay}
@@ -36,7 +36,11 @@ REALM_VERSION=${REALM_VERSION:-v2.6.2}
 BIN=/usr/local/bin/edgeforge-relay
 SHORTCODE=/usr/local/bin/edgeforge
 CONF_DIR=/etc/edgeforge
-# 旧版（改名前 edge-forge）路径：查看/卸载时一并检测，旧装的也能卸干净
+# 旧版路径：edgeIP-forge 一代与更早的 edge-forge 一代，查看/卸载时
+# 一并检测，任一代装的都能卸干净（兼容保留，勿删）
+LEGACY_BIN=/usr/local/bin/edgeIP-forge-relay
+LEGACY_SHORTCODE=/usr/local/bin/edgeIP-forge
+LEGACY_CONF_DIR=/etc/edgeIP-forge
 OLD_BIN=/usr/local/bin/edge-forge-relay
 OLD_SHORTCODE=/usr/local/bin/edge-forge
 OLD_CONF_DIR=/etc/edge-forge
@@ -151,7 +155,7 @@ detect_init() {
 }
 
 # 按模式设置路径变量：svc_name conf_toml conf_env unit_file init_file log_file
-# 以及旧版对应的 old_svc_name old_conf_toml old_conf_env old_unit_file old_init_file
+# 以及两代旧版对应的 legacy_*（edgeIP-forge）与 old_*（edge-forge）
 set_paths() {
     svc_name="edgeforge-$1"
     conf_toml="$CONF_DIR/$1.toml"
@@ -159,6 +163,11 @@ set_paths() {
     unit_file="/etc/systemd/system/$svc_name.service"
     init_file="/etc/init.d/$svc_name"
     log_file="/var/log/$svc_name.log"
+    legacy_svc_name="edgeIP-forge-$1"
+    legacy_conf_toml="$LEGACY_CONF_DIR/$1.toml"
+    legacy_conf_env="$LEGACY_CONF_DIR/$1.env"
+    legacy_unit_file="/etc/systemd/system/$legacy_svc_name.service"
+    legacy_init_file="/etc/init.d/$legacy_svc_name"
     old_svc_name="edge-forge-$1"
     old_conf_toml="$OLD_CONF_DIR/$1.toml"
     old_conf_env="$OLD_CONF_DIR/$1.env"
@@ -183,14 +192,20 @@ status_of_svc() {  # $1=服务名 $2=unit 文件 $3=init 文件；无服务文�
 service_status() {  # $1=模式名（新服务优先，没有再看旧版服务）
     set_paths "$1"
     status_of_svc "$svc_name" "$unit_file" "$init_file" \
+        || status_of_svc "$legacy_svc_name" "$legacy_unit_file" "$legacy_init_file" \
         || status_of_svc "$old_svc_name" "$old_unit_file" "$old_init_file" \
         || echo "未安装"
 }
 
 show_one() {  # $1=模式名 $2=标题
     set_paths "$1"
+    if [ ! -f "$conf_env" ] && [ -f "$legacy_conf_env" ]; then
+        # edgeIP-forge 一代安装：读其目录配置
+        conf_env=$legacy_conf_env
+        conf_toml=$legacy_conf_toml
+    fi
     if [ ! -f "$conf_env" ] && [ -f "$old_conf_env" ]; then
-        # 旧版安装：读旧目录配置
+        # edge-forge 一代安装：读其目录配置
         conf_env=$old_conf_env
         conf_toml=$old_conf_toml
     fi
@@ -199,6 +214,11 @@ show_one() {  # $1=模式名 $2=标题
         return 0
     fi
     echo "$2："
+    case $conf_env in
+        "$LEGACY_CONF_DIR"/*) echo "  安装代际：edgeIP-forge 一代（旧版）" ;;
+        "$OLD_CONF_DIR"/*)    echo "  安装代际：edge-forge 一代（旧版）" ;;
+        *)                    echo "  安装代际：edgeforge（现行）" ;;
+    esac
     echo "  监听端口：$(env_get "$conf_env" EF_LISTEN)"
     echo "  转发目标：$(env_get "$conf_env" EF_TARGET):$(env_get "$conf_env" EF_TARGET_PORT)"
     echo "  转发协议：$(env_get "$conf_env" EF_PROTOCOL)"
@@ -237,20 +257,44 @@ remove_one_service() {  # $1=服务名 $2=unit 文件 $3=init 文件
     fi
 }
 
-remove_service() {  # $1=模式名（新旧服务都清）
+remove_service() {  # $1=模式名（三代服务都清）
     set_paths "$1"
     remove_one_service "$svc_name" "$unit_file" "$init_file"
+    remove_one_service "$legacy_svc_name" "$legacy_unit_file" "$legacy_init_file"
     remove_one_service "$old_svc_name" "$old_unit_file" "$old_init_file"
+}
+
+safe_rm_dir() {  # 配置目录若是软链只删链接本身，绝不跟随删目标
+    if [ -L "$1" ]; then rm -f "$1"; else rm -rf "$1"; fi
 }
 
 do_uninstall() {
     require_root
     remove_service relay
     remove_service reverse
-    rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
-    rm -f /etc/logrotate.d/edgeforge-relay /etc/logrotate.d/edgeforge-reverse
-    rm -f "$BIN" "$SHORTCODE" "$OLD_BIN" "$OLD_SHORTCODE"
-    echo "已卸载 EdgeForge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
+    safe_rm_dir "$CONF_DIR"; safe_rm_dir "$LEGACY_CONF_DIR"; safe_rm_dir "$OLD_CONF_DIR"
+    rm -f /etc/logrotate.d/edgeforge-relay /etc/logrotate.d/edgeforge-reverse \
+        /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse \
+        /etc/logrotate.d/edge-forge-relay /etc/logrotate.d/edge-forge-reverse \
+        /var/log/edgeforge-relay.log /var/log/edgeforge-reverse.log \
+        /var/log/edgeIP-forge-relay.log /var/log/edgeIP-forge-reverse.log \
+        /var/log/edge-forge-relay.log /var/log/edge-forge-reverse.log
+    rm -f "$BIN" "$SHORTCODE" "$LEGACY_BIN" "$LEGACY_SHORTCODE" \
+        "$OLD_BIN" "$OLD_SHORTCODE"
+    # 删除后逐项复查，残留即报错退出，绝不静默报成功
+    residual=""
+    for f in "$CONF_DIR" "$LEGACY_CONF_DIR" "$OLD_CONF_DIR" "$BIN" "$SHORTCODE" \
+        "$LEGACY_BIN" "$LEGACY_SHORTCODE" "$OLD_BIN" "$OLD_SHORTCODE" \
+        /etc/systemd/system/edgeforge-relay.service /etc/systemd/system/edgeforge-reverse.service \
+        /etc/systemd/system/edgeIP-forge-relay.service /etc/systemd/system/edgeIP-forge-reverse.service \
+        /etc/systemd/system/edge-forge-relay.service /etc/systemd/system/edge-forge-reverse.service \
+        /etc/init.d/edgeforge-relay /etc/init.d/edgeforge-reverse \
+        /etc/init.d/edgeIP-forge-relay /etc/init.d/edgeIP-forge-reverse \
+        /etc/init.d/edge-forge-relay /etc/init.d/edge-forge-reverse; do
+        [ -e "$f" ] || [ -L "$f" ] && residual="$residual $f"
+    done
+    [ -z "$residual" ] || die "卸载未删干净，残留：$residual（请手动检查权限后重试）"
+    echo "已卸载 EdgeForge 全部部署（三代服务/配置目录/二进制/短码/logrotate/日志已删除并复查无残留，其它文件未动）。"
 }
 
 # 短码命令自包含：info 显示两种部署，uninstall 删全部
@@ -261,11 +305,14 @@ write_shortcode() {
 #   edgeforge            查看中转 / 反代部署信息
 #   edgeforge uninstall  卸载全部（只删本项目文件/服务）
 set -eu
-EF_VERSION=0.3.0
+EF_VERSION=0.3.1
 BIN=/usr/local/bin/edgeforge-relay
 SHORTCODE=/usr/local/bin/edgeforge
 CONF_DIR=/etc/edgeforge
-# 旧版（改名前 edge-forge）路径：查看/卸载时一并检测
+# 旧版路径：edgeIP-forge 一代与更早的 edge-forge 一代，查看/卸载一并检测
+LEGACY_BIN=/usr/local/bin/edgeIP-forge-relay
+LEGACY_SHORTCODE=/usr/local/bin/edgeIP-forge
+LEGACY_CONF_DIR=/etc/edgeIP-forge
 OLD_BIN=/usr/local/bin/edge-forge-relay
 OLD_SHORTCODE=/usr/local/bin/edge-forge
 OLD_CONF_DIR=/etc/edge-forge
@@ -283,18 +330,28 @@ status_of_svc() {
 }
 status_of() {
     status_of_svc "edgeforge-$1" \
+        || status_of_svc "edgeIP-forge-$1" \
         || status_of_svc "edge-forge-$1" \
         || echo "未安装"
 }
 show_one() {
     env_file="$CONF_DIR/$1.env"
     conf_dir=$CONF_DIR
+    if [ ! -f "$env_file" ] && [ -f "$LEGACY_CONF_DIR/$1.env" ]; then
+        env_file="$LEGACY_CONF_DIR/$1.env"
+        conf_dir=$LEGACY_CONF_DIR
+    fi
     if [ ! -f "$env_file" ] && [ -f "$OLD_CONF_DIR/$1.env" ]; then
         env_file="$OLD_CONF_DIR/$1.env"
         conf_dir=$OLD_CONF_DIR
     fi
     if [ ! -f "$env_file" ]; then echo "$2：未安装"; return 0; fi
     echo "$2："
+    case $conf_dir in
+        "$LEGACY_CONF_DIR") echo "  安装代际：edgeIP-forge 一代（旧版）" ;;
+        "$OLD_CONF_DIR")    echo "  安装代际：edge-forge 一代（旧版）" ;;
+        *)                  echo "  安装代际：edgeforge（现行）" ;;
+    esac
     echo "  监听端口：$(env_get "$env_file" EF_LISTEN)"
     echo "  转发目标：$(env_get "$env_file" EF_TARGET):$(env_get "$env_file" EF_TARGET_PORT)"
     echo "  转发协议：$(env_get "$env_file" EF_PROTOCOL)"
@@ -326,6 +383,7 @@ remove_one_service() {
 }
 remove_service() {
     remove_one_service "edgeforge-$1"
+    remove_one_service "edgeIP-forge-$1"
     remove_one_service "edge-forge-$1"
 }
 
@@ -343,10 +401,31 @@ case ${1:-info} in
         [ "$(id -u)" = "0" ] || { echo "错误：卸载需要 root 权限。" >&2; exit 1; }
         remove_service relay
         remove_service reverse
-        rm -rf "$CONF_DIR" "$OLD_CONF_DIR"
-        rm -f /etc/logrotate.d/edgeforge-relay /etc/logrotate.d/edgeforge-reverse
-        rm -f "$BIN" "$OLD_BIN" "$OLD_SHORTCODE"
-        echo "已卸载 EdgeForge 全部部署（中转+反代服务、$CONF_DIR、$OLD_CONF_DIR、$BIN、$SHORTCODE 及旧版文件已删除，其它文件未动）。"
+        for d in "$CONF_DIR" "$LEGACY_CONF_DIR" "$OLD_CONF_DIR"; do
+            if [ -L "$d" ]; then rm -f "$d"; else rm -rf "$d"; fi
+        done
+        rm -f /etc/logrotate.d/edgeforge-relay /etc/logrotate.d/edgeforge-reverse \
+            /etc/logrotate.d/edgeIP-forge-relay /etc/logrotate.d/edgeIP-forge-reverse \
+            /etc/logrotate.d/edge-forge-relay /etc/logrotate.d/edge-forge-reverse \
+            /var/log/edgeforge-relay.log /var/log/edgeforge-reverse.log \
+            /var/log/edgeIP-forge-relay.log /var/log/edgeIP-forge-reverse.log \
+            /var/log/edge-forge-relay.log /var/log/edge-forge-reverse.log
+        rm -f "$BIN" "$LEGACY_BIN" "$LEGACY_SHORTCODE" "$OLD_BIN" "$OLD_SHORTCODE"
+        residual=""
+        for f in "$CONF_DIR" "$LEGACY_CONF_DIR" "$OLD_CONF_DIR" "$BIN" \
+            "$LEGACY_BIN" "$LEGACY_SHORTCODE" "$OLD_BIN" "$OLD_SHORTCODE" \
+            /etc/systemd/system/edgeforge-relay.service /etc/systemd/system/edgeforge-reverse.service \
+            /etc/systemd/system/edgeIP-forge-relay.service /etc/systemd/system/edgeIP-forge-reverse.service \
+            /etc/systemd/system/edge-forge-relay.service /etc/systemd/system/edge-forge-reverse.service \
+            /etc/init.d/edgeforge-relay /etc/init.d/edgeforge-reverse \
+            /etc/init.d/edgeIP-forge-relay /etc/init.d/edgeIP-forge-reverse \
+            /etc/init.d/edge-forge-relay /etc/init.d/edge-forge-reverse; do
+            if [ -e "$f" ] || [ -L "$f" ]; then residual="$residual $f"; fi
+        done
+        if [ -n "$residual" ]; then
+            echo "错误：卸载未删干净，残留：$residual（请手动检查权限后重试）" >&2; exit 1
+        fi
+        echo "已卸载 EdgeForge 全部部署（三代服务/配置目录/二进制/短码/logrotate/日志已删除并复查无残留，其它文件未动）。"
         exec rm -f "$SHORTCODE"
         ;;
     *)
@@ -390,7 +469,7 @@ do_install() {
     esac
     # 与另一模式监听端口冲突时提前报错，避免装完起不来（新旧目录都看）
     other=relay; [ "$EF_MODE" = "relay" ] && other=reverse
-    for other_env in "$CONF_DIR/$other.env" "$OLD_CONF_DIR/$other.env"; do
+    for other_env in "$CONF_DIR/$other.env" "$LEGACY_CONF_DIR/$other.env" "$OLD_CONF_DIR/$other.env"; do
         if [ -f "$other_env" ]; then
             other_listen=$(sed -n 's/^EF_LISTEN=//p' "$other_env" | head -n 1)
             if [ "$other_listen" = "$EF_LISTEN" ]; then
@@ -398,10 +477,33 @@ do_install() {
             fi
         fi
     done
-    # 旧版同模式服务先停掉删掉，避免新旧抢同一监听端口
+    # 两代旧版同模式服务先停掉删掉，避免新旧抢同一监听端口（明示，不静默）
     set_paths "$EF_MODE"
+    if [ -f "$legacy_unit_file" ] || [ -f "$legacy_init_file" ]; then
+        echo "检测到 edgeIP-forge 一代 $EF_MODE 服务，将停掉并迁移为现行 edgeforge 服务。"
+    fi
+    if [ -f "$old_unit_file" ] || [ -f "$old_init_file" ]; then
+        echo "检测到 edge-forge 一代 $EF_MODE 服务，将停掉并迁移为现行 edgeforge 服务。"
+    fi
+    remove_one_service "$legacy_svc_name" "$legacy_unit_file" "$legacy_init_file"
+    rm -f "$LEGACY_CONF_DIR/$EF_MODE.toml" "$LEGACY_CONF_DIR/$EF_MODE.env"
     remove_one_service "$old_svc_name" "$old_unit_file" "$old_init_file"
     rm -f "$OLD_CONF_DIR/$EF_MODE.toml" "$OLD_CONF_DIR/$EF_MODE.env"
+    # 无关进程占用监听端口（TCP/UDP 都查）直接报错，绝不静默停杀
+    if command -v ss >/dev/null 2>&1; then
+        if ss -lntu 2>/dev/null | grep -q ":$EF_LISTEN[[:space:]]"; then
+            # 本项目现行同模式服务占用属更新重装，放行（稍后重启服务）
+            if [ ! -f "$unit_file" ] && [ ! -f "$init_file" ]; then
+                die "监听端口 $EF_LISTEN 已被其它进程占用，请先释放该端口再安装。"
+            fi
+        fi
+    elif command -v netstat >/dev/null 2>&1; then
+        if netstat -lntu 2>/dev/null | grep -q ":$EF_LISTEN[[:space:]]"; then
+            if [ ! -f "$unit_file" ] && [ ! -f "$init_file" ]; then
+                die "监听端口 $EF_LISTEN 已被其它进程占用，请先释放该端口再安装。"
+            fi
+        fi
+    fi
 
     remote_host=$EF_TARGET
     case $EF_TARGET in
@@ -702,7 +804,7 @@ EOF
     fi
 
     write_shortcode
-    rm -f "$OLD_SHORTCODE"
+    rm -f "$LEGACY_SHORTCODE" "$OLD_SHORTCODE"
     trap - EXIT INT TERM
     rm -rf "$tmpdir"
 
