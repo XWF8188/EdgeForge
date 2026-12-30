@@ -62,7 +62,7 @@ import sys
 import time
 import urllib.request
 
-__version__ = "0.1.10"
+__version__ = "0.1.11"
 
 # ---------------------------------------------------------------------------
 # 基础数据
@@ -131,6 +131,77 @@ ISP_ALIASES = {
     "unicom": "联通", "china unicom": "联通", "联通": "联通",
     "mobile": "移动", "china mobile": "移动", "移动": "移动",
 }
+
+
+# 参数边界（防误填把抽样/并发/下载量放大到卡死或刷爆流量）
+PARAM_LIMITS = {
+    "keep": (1, 50, "每地区保留行数"),
+    "sample": (10, 5000, "抽样 IP 总数"),
+    "trace_limit": (1, 2000, "查落点候选数"),
+    "workers": (1, 256, "并发数"),
+    "speed_bytes": (100_000, 50_000_000, "每 IP 下载测速字节数"),
+    "ping_count": (1, 50, "ping 包数"),
+}
+
+
+def validate_domain(value):
+    """校验隧道域名并归一为小写 ASCII（IDNA）形式。
+
+    只接受 FQDN：至少两段、每段 1-63 字符字母数字连字符、
+    不以连字符开头/结尾、总长 <=253、末段不全数字；
+    拒绝 IP 字面量、协议/端口/路径、下划线与空白（域名会
+    进 SNI 与 Host 头，未校验等于请求头注入面）。非法抛
+    ValueError 并说明原因。"""
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("域名不能为空")
+    if len(text) > 253:
+        raise ValueError("域名过长（超过 253 字符）")
+    if any(c.isspace() for c in text) or any(
+            c in text for c in "/\\:@?#[]_!$'\"<>|"):
+        raise ValueError(
+            "域名 %r 不合法：只填隧道域名本身，如 tunnel.example.com，"
+            "不要带协议、端口、路径或空格" % text)
+    if text.endswith("."):
+        text = text[:-1]
+    try:
+        ipaddress.ip_address(text)
+        raise ValueError(
+            "域名 %r 是 IP 地址：--domain 要填隧道域名（SNI/Host），"
+            "不是 IP" % text)
+    except ValueError as e:
+        if "是 IP 地址" in str(e):
+            raise
+    try:
+        ascii_domain = text.encode("idna").decode("ascii").lower()
+    except (UnicodeError, ValueError):
+        raise ValueError("域名 %r 不合法（IDNA 编码失败）" % text)
+    labels = ascii_domain.split(".")
+    if len(labels) < 2:
+        raise ValueError(
+            "域名 %r 不合法：要填完整域名，如 tunnel.example.com" % text)
+    for label in labels:
+        if not 1 <= len(label) <= 63:
+            raise ValueError("域名 %r 不合法：每段须 1-63 字符" % text)
+        if label.startswith("-") or label.endswith("-"):
+            raise ValueError(
+                "域名 %r 不合法：每段不能以连字符开头/结尾" % text)
+        if not re.fullmatch(r"[a-z0-9-]+", label):
+            raise ValueError(
+                "域名 %r 不合法：只允许字母、数字、连字符与点" % text)
+    if labels[-1].isdigit():
+        raise ValueError("域名 %r 不合法：顶级域不能全是数字" % text)
+    return ascii_domain
+
+
+def validate_int_range(name, value):
+    """数值参数范围校验，越界抛 ValueError（parse_args 转 p.error）。"""
+    low, high, label = PARAM_LIMITS[name]
+    if not isinstance(value, int) or isinstance(value, bool) \
+            or not low <= value <= high:
+        raise ValueError(
+            "%s 须为 %d-%d 的整数，当前 %r" % (label, low, high, value))
+    return value
 
 
 def normalize_isp(value):
@@ -293,7 +364,10 @@ def fetch_cf_ranges(timeout=5, version=4):
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "cf-best/%s" % __version__})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            text = resp.read().decode("utf-8", "replace")
+            raw = resp.read(65_536 + 1)  # 有界读，超限整表作废
+        if len(raw) > 65_536:
+            raise ValueError("官网 IP 段列表过大")
+        text = raw.decode("utf-8", "replace")
         ranges = []
         for line in text.splitlines():
             line = line.strip()
@@ -302,8 +376,13 @@ def fetch_cf_ranges(timeout=5, version=4):
             net = ipaddress.ip_network(line)  # 校验，非法行直接抛错走兜底
             if net.version != version:
                 raise ValueError("地址族不符：%s" % line)
+            # 段宽与公网校验：防被污染的列表把抽样扩到全网/
+            # 内网（CF 官方段 v4 前缀 12-22、v6 前缀 29-32）
+            low, high = (8, 24) if version == 4 else (24, 48)
+            if not low <= net.prefixlen <= high or not net.is_global:
+                raise ValueError("IP 段不合理：%s" % line)
             ranges.append(line)
-        if len(ranges) >= min_count:
+        if min_count <= len(ranges) <= 64:
             return ranges, "官网实时更新"
     except Exception:
         pass
@@ -428,6 +507,8 @@ def download_speed(ip, nbytes=5_000_000, timeout=10.0, port=443):
                     buf += data
                     idx = buf.find(b"\r\n\r\n")
                     if idx < 0:
+                        if len(buf) > 65_536:
+                            return None  # 响应头异常过大，放弃
                         continue
                     if not re.search(rb"HTTP/\d\.\d 200", buf[:idx]):
                         return None
@@ -1231,7 +1312,31 @@ def parse_args(argv=None):
         args.isp = normalize_isp(args.isp)
     except ValueError as e:
         p.error(str(e))
-    args.regions = [r.strip().lower() for r in args.regions.split(",") if r.strip()]
+    # 域名校验：给了就必须合法（CF 模式必填在 main 判空）；
+    # 归一为小写 ASCII 后 SNI/Host/报告同一口径。
+    if args.domain:
+        try:
+            args.domain = validate_domain(args.domain)
+        except ValueError as e:
+            p.error(str(e))
+    # 数值参数范围（默认值填完、手机抽样下调后再统一校验）
+    for name in PARAM_LIMITS:
+        try:
+            validate_int_range(name, getattr(args, name))
+        except ValueError as e:
+            p.error(str(e))
+    if args.seed is not None and not 0 <= args.seed <= 2_147_483_647:
+        p.error("随机种子须为 0-2147483647 的整数")
+    if len(args.output) > 4096 or "\x00" in args.output:
+        p.error("报告路径不合法（过长或含空字符）")
+    regions = []
+    for r in args.regions.split(","):
+        r = r.strip().lower()
+        if r and r not in regions:
+            regions.append(r)
+    args.regions = regions
+    if not args.regions:
+        p.error("地区不能为空，可选 jp,kr,hk,tw,sg,nl,de,gb,fr,us,ca,au")
     unknown = [r for r in args.regions if r not in REGION_NAME]
     if unknown:
         p.error("未知地区 %s，可选 jp,kr,hk,tw,sg,nl,de,gb,fr,us,ca,au" % ",".join(unknown))

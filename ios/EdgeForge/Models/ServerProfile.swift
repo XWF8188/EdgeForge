@@ -2,7 +2,7 @@ import Foundation
 
 /// SSH 登录优先顺序：密码与私钥可同时保存，第一种被拒绝后自动回退第二种。
 /// （自 ArgoSSH 同名模型裁剪移植，去掉预设相关逻辑。）
-enum SSHAuthPriority: String, Codable, CaseIterable, Equatable, Hashable {
+enum SSHAuthPriority: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
     case privateKeyFirst
     case passwordFirst
 
@@ -16,7 +16,7 @@ enum SSHAuthPriority: String, Codable, CaseIterable, Equatable, Hashable {
 
 /// 一台入口机/VPS 的 SSH 连接信息。密码/私钥/口令不放在这里，
 /// 单独存 Keychain（见 KeychainStore），UserDefaults 里只有本结构体。
-struct ServerProfile: Identifiable, Equatable, Hashable, Codable {
+struct ServerProfile: Identifiable, Equatable, Hashable, Codable, Sendable {
     var id: UUID = UUID()
     var name: String = ""
     var host: String = ""
@@ -34,11 +34,31 @@ struct ServerProfile: Identifiable, Equatable, Hashable, Codable {
         if trimmedHost.isEmpty {
             return "主机地址不能为空"
         }
+        if trimmedHost.count > 253 {
+            return "主机地址过长（只填 IP 或域名）"
+        }
         if trimmedHost.contains(where: { $0.isWhitespace }) {
             return "主机地址不能带空格（只填 IP 或域名）"
         }
-        if username.trimmingCharacters(in: .whitespaces).isEmpty {
+        // 白名单：域名/IP/IPv6（含方括号与 zone id 的 %），
+        // 其余字符（路径、引号、控制符）一律拒绝，备份恢复
+        // 校验也走同一口径，恶意备份塞不进奇怪 host。
+        let hostAllowed = CharacterSet.alphanumerics
+            .union(CharacterSet(charactersIn: ".-_:[]%"))
+        if !trimmedHost.unicodeScalars.allSatisfy(
+            { hostAllowed.contains($0) }) {
+            return "主机地址含非法字符（只填 IP 或域名）"
+        }
+        if name.count > 128 {
+            return "名称过长"
+        }
+        let trimmedUsername = username.trimmingCharacters(in: .whitespaces)
+        if trimmedUsername.isEmpty {
             return "用户名不能为空"
+        }
+        if trimmedUsername.count > 64
+            || trimmedUsername.contains(where: { $0.isWhitespace }) {
+            return "用户名不合法"
         }
         if !(1...65535).contains(port) {
             return "SSH 端口须为 1-65535"
@@ -52,7 +72,7 @@ struct ServerProfile: Identifiable, Equatable, Hashable, Codable {
 final class ServerStore: ObservableObject {
     @Published private(set) var servers: [ServerProfile] = []
 
-    private let defaultsKey = "servers.v1"
+    static let defaultsKey = "servers.v1"
 
     init() {
         load()
@@ -107,7 +127,7 @@ final class ServerStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: defaultsKey),
+        guard let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
               let decoded = try? JSONDecoder().decode([ServerProfile].self, from: data) else {
             servers = []
             return
@@ -117,6 +137,6 @@ final class ServerStore: ObservableObject {
 
     private func save() {
         guard let data = try? JSONEncoder().encode(servers) else { return }
-        UserDefaults.standard.set(data, forKey: defaultsKey)
+        UserDefaults.standard.set(data, forKey: Self.defaultsKey)
     }
 }

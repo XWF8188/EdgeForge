@@ -43,6 +43,7 @@ struct BackupSectionView: View {
     @State private var showRestorePassphrase = false
     @State private var showOverwriteConfirm = false
     @State private var alertMessage: String?
+    @State private var isDecrypting = false
 
     var body: some View {
         Group {
@@ -54,8 +55,10 @@ struct BackupSectionView: View {
             Button {
                 showPicker = true
             } label: {
-                Label("从备份恢复", systemImage: "arrow.counterclockwise.doc")
+                Label(isDecrypting ? "解密中…" : "从备份恢复",
+                      systemImage: "arrow.counterclockwise.doc")
             }
+            .disabled(isDecrypting)
             Text("备份含服务器列表、设置、SSH 密码/私钥与已信任的 "
                  + "host key 指纹（公钥），口令加密（PBKDF2 60 万次 "
                  + "+ AES-GCM），明文不导出、不落临时文件。口令丢了"
@@ -75,6 +78,9 @@ struct BackupSectionView: View {
                     restorePassphrase = ""
                     showRestorePassphrase = true
                 }
+            } onError: { message in
+                showPicker = false
+                alertMessage = message
             }
         }
         .sheet(isPresented: $showRestorePassphrase) {
@@ -113,11 +119,20 @@ struct BackupSectionView: View {
             }
             Button("覆盖恢复", role: .destructive) {
                 if let payload = pendingPayload {
-                    BackupService.apply(payload: payload,
-                                        serverStore: serverStore)
-                    alertMessage = "恢复完成：\(payload.servers.count) 台服务器"
-                        + "与设置已覆盖恢复（备份导出于 \(payload.exportedAt)，"
-                        + "App 版本 \(payload.appVersion)）。"
+                    do {
+                        let report = try BackupService.apply(
+                            payload: payload, serverStore: serverStore)
+                        alertMessage = "恢复完成并逐项核对通过："
+                            + "\(report.serverCount) 台服务器、"
+                            + "\(report.credentialCount) 组凭据、"
+                            + "\(report.settingCount) 项设置、"
+                            + "\(report.hostKeyCount) 把 host key"
+                            + "（备份导出于 \(payload.exportedAt)，"
+                            + "App 版本 \(payload.appVersion)）。"
+                    } catch {
+                        alertMessage = (error as? LocalizedError)?
+                            .errorDescription ?? "恢复失败，未报成功"
+                    }
                 }
                 pendingPayload = nil
                 pendingData = nil
@@ -141,17 +156,23 @@ struct BackupSectionView: View {
     }
 
     private func decryptPending() {
-        guard let data = pendingData else { return }
-        do {
-            pendingPayload = try BackupService.decrypt(
-                data: data, passphrase: restorePassphrase)
-            restorePassphrase = ""
-            showOverwriteConfirm = true
-        } catch {
-            restorePassphrase = ""
-            pendingData = nil
-            alertMessage = (error as? LocalizedError)?.errorDescription
-                ?? "恢复失败，未覆盖任何数据"
+        guard let data = pendingData, !isDecrypting else { return }
+        let passphrase = restorePassphrase
+        restorePassphrase = ""
+        isDecrypting = true
+        // PBKDF2 后台派生，主线程不卡；完成前按钮禁用防重复
+        Task { @MainActor in
+            do {
+                pendingPayload = try await BackupService.decryptAsync(
+                    data: data, passphrase: passphrase)
+                isDecrypting = false
+                showOverwriteConfirm = true
+            } catch {
+                isDecrypting = false
+                pendingData = nil
+                alertMessage = (error as? LocalizedError)?.errorDescription
+                    ?? "恢复失败，未覆盖任何数据"
+            }
         }
     }
 }
@@ -165,6 +186,7 @@ private struct ExportBackupView: View {
     @State private var errorMessage: String?
     @State private var showGenerateConfirm = false
     @State private var showShare = false
+    @State private var isGenerating = false
 
     var body: some View {
         NavigationStack {
@@ -197,7 +219,7 @@ private struct ExportBackupView: View {
                                   systemImage: "square.and.arrow.up")
                         }
                     } else {
-                        Button("生成加密备份") {
+                        Button(isGenerating ? "生成中…" : "生成加密备份") {
                             // 输完口令先跳对话框确认，再生成并分享。
                             errorMessage = nil
                             if passphrase.isEmpty {
@@ -209,6 +231,7 @@ private struct ExportBackupView: View {
                             }
                         }
                         .font(.headline)
+                        .disabled(isGenerating)
                     }
                 }
             }
@@ -223,7 +246,6 @@ private struct ExportBackupView: View {
                                 titleVisibility: .visible) {
                 Button("生成并分享") {
                     generate()
-                    if exportURL != nil { showShare = true }
                 }
                 Button("取消", role: .cancel) {}
             } message: {
@@ -244,6 +266,7 @@ private struct ExportBackupView: View {
 
     private func generate() {
         errorMessage = nil
+        guard !isGenerating else { return }
         guard !passphrase.isEmpty else {
             errorMessage = "口令不能为空"
             return
@@ -252,24 +275,32 @@ private struct ExportBackupView: View {
             errorMessage = "两次口令不一致"
             return
         }
-        do {
-            let payload = BackupService.makePayload(
-                servers: serverStore.servers)
-            let data = try BackupService.encrypt(payload: payload,
-                                                 passphrase: passphrase)
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.dateFormat = "yyyyMMdd-HHmmss"
-            let name = "edgeforge-backup-\(formatter.string(from: Date())).json"
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(name)
-            try data.write(to: url, options: .atomic)
-            exportURL = url
-            passphrase = ""
-            confirmPassphrase = ""
-        } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription
-                ?? "生成备份失败"
+        let payload = BackupService.makePayload(servers: serverStore.servers)
+        let passphraseSnapshot = passphrase
+        isGenerating = true
+        // PBKDF2 后台派生，主线程不卡；成功才弹分享
+        Task { @MainActor in
+            do {
+                let data = try await BackupService.encryptAsync(
+                    payload: payload, passphrase: passphraseSnapshot)
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyyMMdd-HHmmss"
+                let name = "edgeforge-backup-"
+                    + "\(formatter.string(from: Date())).json"
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(name)
+                try data.write(to: url, options: .atomic)
+                exportURL = url
+                passphrase = ""
+                confirmPassphrase = ""
+                isGenerating = false
+                showShare = true
+            } catch {
+                isGenerating = false
+                errorMessage = (error as? LocalizedError)?.errorDescription
+                    ?? "生成备份失败"
+            }
         }
     }
 }
@@ -277,6 +308,7 @@ private struct ExportBackupView: View {
 /// UIKit 文件选择器（ArgoSSH 坑：SwiftUI fileImporter 真机点不了）。
 private struct DocumentPicker: UIViewControllerRepresentable {
     let onPick: (Data?) -> Void
+    let onError: (String) -> Void
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(
@@ -289,11 +321,18 @@ private struct DocumentPicker: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIDocumentPickerViewController,
                                 context: Context) {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPick: onPick, onError: onError)
+    }
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         let onPick: (Data?) -> Void
-        init(onPick: @escaping (Data?) -> Void) { self.onPick = onPick }
+        let onError: (String) -> Void
+        init(onPick: @escaping (Data?) -> Void,
+             onError: @escaping (String) -> Void) {
+            self.onPick = onPick
+            self.onError = onError
+        }
 
         func documentPicker(_ controller: UIDocumentPickerViewController,
                             didPickDocumentsAt urls: [URL]) {
@@ -303,7 +342,24 @@ private struct DocumentPicker: UIViewControllerRepresentable {
             }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            onPick(try? Data(contentsOf: url))
+            // 大小上限先于整读：超大文件不整份进内存
+            let size = (try? url.resourceValues(
+                forKeys: [.fileSizeKey]))?.fileSize
+            if let size, size > BackupService.Limits.maxFileBytes {
+                onError("备份文件过大（超过 10MB 上限），"
+                        + "不是有效的 EdgeForge 备份，未恢复任何数据。")
+                return
+            }
+            guard let data = try? Data(contentsOf: url) else {
+                onError("备份文件读取失败，未恢复任何数据。")
+                return
+            }
+            guard data.count <= BackupService.Limits.maxFileBytes else {
+                onError("备份文件过大（超过 10MB 上限），"
+                        + "不是有效的 EdgeForge 备份，未恢复任何数据。")
+                return
+            }
+            onPick(data)
         }
 
         func documentPickerWasCancelled(

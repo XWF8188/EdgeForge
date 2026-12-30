@@ -99,10 +99,9 @@ struct ServerListView: View {
     }
 
     private func credentialSummary(_ server: ServerProfile) -> String {
-        let hasPassword = !(KeychainStore.password(for: server.id) ?? "").isEmpty
-        let hasKey = !(KeychainStore.privateKey(for: server.id) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        switch (hasPassword, hasKey) {
+        // 只读缓存布尔：body 每次渲染不读 Keychain
+        let presence = KeychainStore.presence(for: server.id)
+        switch (presence.hasPassword, presence.hasPrivateKey) {
         case (true, true): return "密码+私钥"
         case (true, false): return "密码登录"
         case (false, true): return "私钥登录"
@@ -311,28 +310,15 @@ struct ServerEditView: View {
     private var draftID: UUID { server?.id ?? newID }
     @State private var newID = UUID()
 
-    private var hasSavedPassword: Bool {
-        guard let server else { return false }
-        return !(KeychainStore.password(for: server.id) ?? "").isEmpty
-    }
+    // 凭据存在性/已记录指纹的 @State 快照：onAppear 读一次
+    // （存在性走 KeychainStore 缓存布尔），body 渲染只读
+    // 快照，不在每次渲染时读 Keychain/UserDefaults。
+    @State private var presence = KeychainStore.CredentialPresence()
+    @State private var storedFingerprint: String?
 
-    private var hasSavedPrivateKey: Bool {
-        guard let server else { return false }
-        return !(KeychainStore.privateKey(for: server.id) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var hasSavedPassphrase: Bool {
-        guard let server else { return false }
-        return !(KeychainStore.privateKeyPassphrase(for: server.id) ?? "").isEmpty
-    }
-
-    private var storedFingerprint: String? {
-        guard let server,
-              let stored = HostKeyStore.storedKey(host: server.host, port: server.port)
-        else { return nil }
-        return HostKeyStore.fingerprint(ofOpenSSHPublicKey: stored)
-    }
+    private var hasSavedPassword: Bool { presence.hasPassword }
+    private var hasSavedPrivateKey: Bool { presence.hasPrivateKey }
+    private var hasSavedPassphrase: Bool { presence.hasPassphrase }
 
     var body: some View {
         NavigationStack {
@@ -421,7 +407,7 @@ struct ServerEditView: View {
                 }
 
                 Section {
-                    Text("密码/私钥/口令只存手机 Keychain，不进备份文件、不上传。"
+                    Text("密码/私钥/口令只存手机 Keychain、不上传；仅在你导出加密备份时才进备份文件。"
                          + "密码与私钥可同时保存，部署时第一种被拒绝自动试第二种；"
                          + "保存后自动检测连通性，检测只试优先凭据一次。")
                         .font(.footnote)
@@ -468,6 +454,11 @@ struct ServerEditView: View {
                     portText = String(server.port)
                     username = server.username
                     authPriority = server.authPriority
+                    presence = KeychainStore.presence(for: server.id)
+                    storedFingerprint = HostKeyStore.storedKey(
+                        host: server.host, port: server.port)
+                        .map { HostKeyStore.fingerprint(
+                            ofOpenSSHPublicKey: $0) }
                 }
             }
         }

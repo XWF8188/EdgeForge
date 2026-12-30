@@ -45,7 +45,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.weibreeze.edgeforge
         PRODUCT_NAME: EdgeForge
-        MARKETING_VERSION: "0.1.10"
+        MARKETING_VERSION: "0.1.11"
+        # 静态兜底值；CI 构建时以 run_number*10+run_attempt
+        # 注入递增 build number 覆盖（见 build-ipa.yml），
+        # 本地手动 archive 才用此值。
         CURRENT_PROJECT_VERSION: "4"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"

@@ -34,7 +34,32 @@ final class BackupAndProviderTests: XCTestCase {
             hasDownload: true, now: Date())
         XCTAssertTrue(report.contains("Vultr 机房测速报告"))
         XCTAssertTrue(report.contains("下载 Mbps"))
-        XCTAssertTrue(report.contains("0.1.10"))
+        XCTAssertTrue(report.contains("0.1.11"))
+    }
+
+    func testHostKeyAddressParsingAndSettingNormalization() {
+        // IPv6 host 含冒号：以最后一个冒号分端口
+        let parsed = BackupService.parseHostKeyAddress("2001:db8::1:2222")
+        XCTAssertEqual(parsed?.host, "2001:db8::1")
+        XCTAssertEqual(parsed?.port, 2222)
+        XCTAssertEqual(
+            BackupService.parseHostKeyAddress("example.com:22")?.port, 22)
+        XCTAssertNil(BackupService.parseHostKeyAddress("example.com"))
+        XCTAssertNil(BackupService.parseHostKeyAddress("example.com:0"))
+        XCTAssertNil(BackupService.parseHostKeyAddress("example.com:65536"))
+        XCTAssertNil(BackupService.parseHostKeyAddress(":22"))
+        // 布尔设置旧备份 "1"/"0" 归一，字符串键不动
+        XCTAssertEqual(BackupService.normalizedSettingValue(
+            key: "scan.ipv6", value: "1"), "true")
+        XCTAssertEqual(BackupService.normalizedSettingValue(
+            key: "scan.ipv6", value: "0"), "false")
+        XCTAssertEqual(BackupService.normalizedSettingValue(
+            key: "scan.isp", value: "1"), "1")
+        // 布尔 NSNumber 规范字符串不是 "1"
+        XCTAssertEqual(BackupService.canonicalSettingString(
+            NSNumber(value: true)), "true")
+        XCTAssertEqual(BackupService.canonicalSettingString(
+            NSNumber(value: false)), "false")
     }
 
     func testBackupRoundTripAndWrongPassphrase() throws {
@@ -122,6 +147,103 @@ final class BackupAndProviderTests: XCTestCase {
             payload: badPayload)) { error in
             XCTAssertEqual(error as? BackupService.BackupError,
                            .invalidPayload)
+        }
+    }
+
+    // MARK: - 结构化 host key 键 / 校验上限（v0.1.11 边界批）
+
+    func testBackupHostKeyStructuredAndLegacyKeys() throws {
+        var server = ServerProfile()
+        server.host = "2001:db8::1"
+        server.port = 2222
+        let structured = HostKeyStore.structuredKey(
+            host: server.host, port: server.port)
+        // 结构化键与旧 "host:port" 键都可校验、归一同键
+        for key in [structured, "2001:db8::1:2222"] {
+            let payload = BackupService.Payload(
+                appVersion: "0.1.11", exportedAt: "2026-12-30T00:00:00Z",
+                servers: [server], credentials: [:], settings: [:],
+                hostKeys: [key: "ssh-ed25519 AAAA"])
+            XCTAssertNoThrow(try BackupService.validate(payload: payload))
+            XCTAssertEqual(
+                BackupService.normalizedHostKeys(payload.hostKeys),
+                [structured: "ssh-ed25519 AAAA"])
+        }
+        // 结构化与旧键同地址重复出现 = 非法，不静默取一
+        let duplicate = BackupService.Payload(
+            appVersion: "0.1.11", exportedAt: "2026-12-30T00:00:00Z",
+            servers: [server], credentials: [:], settings: [:],
+            hostKeys: [structured: "ssh-ed25519 AAAA",
+                       "2001:db8::1:2222": "ssh-ed25519 BBBB"])
+        XCTAssertThrowsError(try BackupService.validate(
+            payload: duplicate))
+    }
+
+    func testBackupValidateLimits() {
+        var server = ServerProfile()
+        server.host = "203.0.113.10"
+        func payload(credentials: [String: BackupService.Credential] = [:],
+                     settings: [String: String] = [:],
+                     hostKeys: [String: String] = [:],
+                     servers: [ServerProfile]? = nil)
+            -> BackupService.Payload {
+            BackupService.Payload(
+                appVersion: "0.1.11", exportedAt: "2026-12-30T00:00:00Z",
+                servers: servers ?? [server], credentials: credentials,
+                settings: settings, hostKeys: hostKeys)
+        }
+        // 超长私钥/密码/设置值/host key 公钥一律拦
+        XCTAssertThrowsError(try BackupService.validate(payload: payload(
+            credentials: [server.id.uuidString: .init(
+                password: nil,
+                privateKey: String(repeating: "k", count: 65_537),
+                passphrase: nil)])))
+        XCTAssertThrowsError(try BackupService.validate(payload: payload(
+            credentials: [server.id.uuidString: .init(
+                password: String(repeating: "p", count: 4_097),
+                privateKey: nil, passphrase: nil)])))
+        XCTAssertThrowsError(try BackupService.validate(payload: payload(
+            settings: ["scan.domain": String(repeating: "d", count: 4_097)])))
+        XCTAssertThrowsError(try BackupService.validate(payload: payload(
+            hostKeys: [HostKeyStore.structuredKey(
+                host: server.host, port: server.port):
+                String(repeating: "A", count: 8_193)])))
+        // 服务器数量上限
+        let many = (0...500).map { index -> ServerProfile in
+            var item = ServerProfile()
+            item.host = "203.0.113.\(index % 250 + 1)"
+            return item
+        }
+        XCTAssertThrowsError(try BackupService.validate(
+            payload: payload(servers: many)))
+        // host 非法字符/超长用户名走同一校验口径
+        var badHost = ServerProfile()
+        badHost.host = "example.com/path"
+        XCTAssertNotNil(badHost.validationError)
+        var longUser = ServerProfile()
+        longUser.host = "example.com"
+        longUser.username = String(repeating: "u", count: 65)
+        XCTAssertNotNil(longUser.validationError)
+    }
+
+    func testBackupAsyncRoundTrip() async throws {
+        var server = ServerProfile()
+        server.host = "203.0.113.20"
+        let payload = BackupService.Payload(
+            appVersion: "0.1.11", exportedAt: "2026-12-30T00:00:00Z",
+            servers: [server], credentials: [:], settings: [:],
+            hostKeys: [:])
+        let data = try await BackupService.encryptAsync(
+            payload: payload, passphrase: "async-pass")
+        let restored = try await BackupService.decryptAsync(
+            data: data, passphrase: "async-pass")
+        XCTAssertEqual(restored.servers.first?.host, "203.0.113.20")
+        // 超大文件先于解码拦截
+        let oversized = Data(count: BackupService.Limits.maxFileBytes + 1)
+        XCTAssertThrowsError(try BackupService.decrypt(
+            data: oversized, passphrase: "x")) { error in
+            XCTAssertEqual(error as? BackupService.BackupError,
+                           .corruptFile)
         }
     }
 }

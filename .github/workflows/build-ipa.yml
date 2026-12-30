@@ -4,18 +4,87 @@ name: Build unsigned IPA
 on:
   workflow_dispatch:
 
+# 最小权限：构建只需读仓库；不给写权限，token 泄露面最小。
+permissions:
+  contents: read
+
+# 同一时刻只跑一个构建，后触发的排队等待，绝不取消正在跑的
+# （Breeze 定：构建中不打断/不取消/不重触发）。
+concurrency:
+  group: build-ipa
+  cancel-in-progress: false
+
 jobs:
+  # 全量脚本测试先行（ubuntu 快）：Python 单测 + 内联 JS
+  # 语法 + shell 语法/副本一致。失败则不进 macOS 构建队列，
+  # 不浪费 arm64 排队与真机测试时间。
+  script-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 5
+
+      - name: Python tests (cf-best / relay / generator / batches)
+        timeout-minutes: 10
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Inline JS syntax (docs/index.html)
+        timeout-minutes: 5
+        run: python3 scripts/check-inline-js.py
+
+      - name: Shell syntax and copy consistency
+        timeout-minutes: 5
+        run: |
+          sh -n scripts/relay.sh
+          sh -n docs/relay.sh
+          cmp scripts/relay.sh docs/relay.sh
+          cmp scripts/cf-best.py docs/cf-best.py
+          python3 -m py_compile scripts/cf-best.py docs/cf-best.py scripts/check-inline-js.py
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -s sh scripts/relay.sh
+          else
+            echo "::warning::shellcheck 不存在，本轮只做了 sh -n 语法检查"
+          fi
+
   build:
+    needs: script-tests
     # Breeze 定（2026-12-29）：排 macOS arm64（macos-26 两轮排队 15 分钟被取消，改 macos-15 arm64），排不到继续排，不退 Intel
     runs-on: macos-15
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: ios
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        timeout-minutes: 5
+
+      # build number 递增机制：run_number 每次手动构建递增、
+      # run_attempt 区分同 run 重跑，拼成单调递增整数
+      # （run_number*10+attempt），注入 CURRENT_PROJECT_VERSION
+      # 覆盖 project.yml 的静态值；营销版本仍以 project.yml /
+      # AppConfig 为准（主控统一改，两处不一致 CI 直接失败）。
+      # 注意：workflow 若被删除重建 run_number 会重置，届时
+      # 需人工核对 build number 是否仍大于已发布版。
+      - name: Compute build number and check version consistency
+        timeout-minutes: 5
+        run: |
+          BUILD_NUMBER=$(( GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT ))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "build number: $BUILD_NUMBER (run $GITHUB_RUN_NUMBER attempt $GITHUB_RUN_ATTEMPT)"
+          MARKETING=$(sed -n 's/.*MARKETING_VERSION: "\([^"]*\)".*/\1/p' project.yml)
+          APP_VERSION=$(sed -n 's/.*static let version = "\([^"]*\)".*/\1/p' EdgeForge/App/AppConfig.swift)
+          echo "MARKETING_VERSION=$MARKETING AppConfig.version=$APP_VERSION"
+          if [ -z "$MARKETING" ] || [ "$MARKETING" != "$APP_VERSION" ]; then
+            echo "::error::版本号不一致：project.yml=$MARKETING AppConfig=$APP_VERSION，先同步再构建"
+            exit 1
+          fi
+          echo "MARKETING_VERSION=$MARKETING" >> "$GITHUB_ENV"
 
       - name: Select Xcode 26
+        timeout-minutes: 5
         run: |
           XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "using $XCODE"
@@ -23,9 +92,11 @@ jobs:
           xcodebuild -version
 
       - name: Install XcodeGen
+        timeout-minutes: 10
         run: brew install xcodegen
 
       - name: Generate Xcode project
+        timeout-minutes: 5
         run: xcodegen generate
 
       - name: Boot simulator
@@ -47,9 +118,11 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_ID" \
             -parallel-testing-enabled NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
       - name: Archive (no signing)
+        timeout-minutes: 30
         run: |
           xcodebuild archive \
             -project EdgeForge.xcodeproj \
@@ -59,9 +132,11 @@ jobs:
             -archivePath build/EdgeForge.xcarchive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 
       - name: Package unsigned IPA
+        timeout-minutes: 10
         run: |
           mkdir -p Payload
           cp -R build/EdgeForge.xcarchive/Products/Applications/*.app Payload/
@@ -79,9 +154,19 @@ jobs:
                Payload/EdgeForge.app/EdgeForge
           unzip -l EdgeForge-unsigned.ipa | head -20
           ls -lh EdgeForge-unsigned.ipa
+          # 核对包内版本/build number 与本轮一致，不一致不交付
+          PLIST=Payload/EdgeForge.app/Info.plist
+          SHORT=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+          BUNDLE_BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+          echo "IPA version=$SHORT build=$BUNDLE_BUILD (期望 $MARKETING_VERSION / $BUILD_NUMBER)"
+          if [ "$SHORT" != "$MARKETING_VERSION" ] || [ "$BUNDLE_BUILD" != "$BUILD_NUMBER" ]; then
+            echo "::error::IPA 版本/build number 与期望不一致，不交付"
+            exit 1
+          fi
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: EdgeForge-unsigned-ipa
           path: ios/EdgeForge-unsigned.ipa

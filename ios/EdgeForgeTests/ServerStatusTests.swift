@@ -207,4 +207,74 @@ final class ServerStatusTests: XCTestCase {
         XCTAssertEqual(LogCategory.cfScan.expandedStorageKey,
                        "history.expanded.cfScan")
     }
+
+    // MARK: - 输出有界过滤 / 远端超时包装（v0.1.11 边界批）
+
+    func testBoundedOutputFilterLineAndTotalCaps() {
+        var filter = BoundedOutputFilter(
+            maxLineCharacters: 16, maxTotalCharacters: 64)
+        let longLine = String(repeating: "a", count: 100) + "\n"
+        let out = filter.append(longLine)
+        XCTAssertTrue(out.contains(BoundedOutputFilter.lineTruncationMarker))
+        XCTAssertLessThan(out.count, 64)
+        XCTAssertGreaterThan(filter.droppedCharacters, 0)
+        // 总量封顶后只标注一次，后续全丢弃
+        var total = BoundedOutputFilter(
+            maxLineCharacters: 4_096, maxTotalCharacters: 64)
+        let first = total.append(String(repeating: "x\n", count: 100))
+        XCTAssertTrue(first.contains(
+            BoundedOutputFilter.totalTruncationMarker))
+        XCTAssertTrue(total.totalTruncated)
+        XCTAssertEqual(total.append("more output\n"), "")
+        // \r 进度行不累计行长
+        var progress = BoundedOutputFilter(
+            maxLineCharacters: 16, maxTotalCharacters: 4_096)
+        let progressOut = progress.append(
+            "progress 10%\rprogress 90%\r\n")
+        XCTAssertFalse(progressOut.contains(
+            BoundedOutputFilter.lineTruncationMarker))
+    }
+
+    func testTerminalBufferSingleLineCap() {
+        var buffer = TerminalBuffer()
+        buffer.appendOutput(String(repeating: "b", count: 20_000))
+        XCTAssertLessThanOrEqual(
+            buffer.partial.count,
+            TerminalBuffer.maxLineCharacters
+                + BoundedOutputFilter.lineTruncationMarker.count)
+        XCTAssertTrue(buffer.partial.hasSuffix(
+            BoundedOutputFilter.lineTruncationMarker))
+    }
+
+    func testRemoteTimeoutCommandWrapper() {
+        let wrapped = SSHService.remoteTimeoutCommand(
+            command: "echo hi; sleep 5", seconds: 30, shell: "bash",
+            timeoutMarker: "EDGEFORGE_TIMEOUT_TEST")
+        XCTAssertTrue(wrapped.contains("setsid"))
+        XCTAssertTrue(wrapped.contains("kill -TERM -$ef_pid"))
+        XCTAssertTrue(wrapped.contains("kill -KILL -$ef_pid"))
+        XCTAssertTrue(wrapped.contains("timeout -k 10 30"))
+        XCTAssertTrue(wrapped.contains("exit 124"))
+        XCTAssertTrue(wrapped.contains("无远端超时兜底"))
+        // 秒数钳制
+        XCTAssertTrue(SSHService.remoteTimeoutCommand(
+            command: "true", seconds: 999_999, shell: "sh",
+            timeoutMarker: "M").contains("sleep 3600"))
+    }
+
+    func testHostKeyStructuredKeyRoundTrip() {
+        // IPv6 host 结构化键无歧义往返
+        let key = HostKeyStore.structuredKey(host: "2001:DB8::1",
+                                             port: 2222)
+        let parsed = HostKeyStore.parseStructuredKey(key)
+        XCTAssertEqual(parsed?.host, "2001:db8::1")
+        XCTAssertEqual(parsed?.port, 2222)
+        // 不同 host+port 不碰撞（旧拼接键会撞的形态）
+        XCTAssertNotEqual(
+            HostKeyStore.structuredKey(host: "a:b", port: 22),
+            HostKeyStore.structuredKey(host: "a", port: 22))
+        XCTAssertNil(HostKeyStore.parseStructuredKey("example.com:22"))
+        XCTAssertNil(HostKeyStore.parseStructuredKey("v2|3|ab|22"))
+        XCTAssertNil(HostKeyStore.parseStructuredKey("v2|11|example.com|0"))
+    }
 }

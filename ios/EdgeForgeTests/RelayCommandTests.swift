@@ -79,8 +79,36 @@ final class RelayCommandTests: XCTestCase {
     }
 
     func testStatusAndUninstallCommands() {
-        XCTAssertTrue(RelayCommand.statusCommand.contains("edgeforge"))
-        XCTAssertTrue(RelayCommand.uninstallCommand.contains("edgeforge uninstall"))
+        // 状态三代短码逐个检测，不假报未部署
+        XCTAssertTrue(RelayCommand.statusCommand.contains("command -v edgeforge"))
+        XCTAssertTrue(RelayCommand.statusCommand.contains("command -v edgeIP-forge"))
+        XCTAssertTrue(RelayCommand.statusCommand.contains("command -v edge-forge"))
+        // 卸载走固定版 relay.sh + sha256 校验，不走旧短码逻辑
+        XCTAssertTrue(RelayCommand.uninstallCommand.contains("ACTION='uninstall'"))
+        XCTAssertTrue(RelayCommand.uninstallCommand
+            .contains(RelayCommand.scriptSHA256))
+        XCTAssertFalse(RelayCommand.uninstallCommand
+            .contains("edgeforge uninstall"))
+    }
+
+    func testScriptPinnedAndHashVerified() {
+        // 镜像钉 tag，不跟 main 浮动
+        for url in RelayCommand.scriptURLs.dropFirst() {
+            XCTAssertTrue(url.contains(RelayCommand.scriptPinnedRef), url)
+            XCTAssertFalse(url.contains("@main"), url)
+            XCTAssertFalse(url.contains("/main/"), url)
+        }
+        // sha256 常量形态：64 位小写 hex
+        XCTAssertEqual(RelayCommand.scriptSHA256.count, 64)
+        XCTAssertTrue(RelayCommand.scriptSHA256.allSatisfy {
+            $0.isNumber || ("a"..."f").contains($0)
+        })
+        // 部署命令下载后先验哈希、匹配才运行，不匹配换地址
+        let command = RelayCommand.installCommand(config())
+        XCTAssertTrue(command.contains("expected='\(RelayCommand.scriptSHA256)'"))
+        XCTAssertTrue(command.contains("sha256sum"))
+        XCTAssertTrue(command.contains("校验和不匹配"))
+        XCTAssertTrue(command.contains("拒绝运行未校验脚本"))
     }
 
     // MARK: - 服务器校验

@@ -1,6 +1,7 @@
 # EdgeForge 中转与反代详细教程
 
-> 适用版本：EdgeForge App 0.1.10 / relay.sh 0.3.1（realm 固定 v2.6.2）。
+> 适用版本：EdgeForge App 0.1.11 / relay.sh 0.3.2（realm 固定 v2.6.2）。
+> v0.1.11：安全与假成功修复批——relay.sh 0.3.2 固定 tag + sha256 校验（不匹配不运行）、启动精确验监听/卸载复查/三代逐代列、安装事务暂存后提交与统一回滚复验、双模式二进制隔离；App SSH 指纹期望值绑定（无静默 TOFU）、备份恢复快照回滚逐项核对、输出有界与远端超时、PBKDF2 后台；生成器非法端口/域名不生成、Windows 下载条件链 + 版本核对，cf-best 参数/域名校验；尚未真机验证。
 > 依据仓库 `scripts/relay.sh`、README、`docs/tutorial.md` 与 App 部署页代码编写。
 > **名实标注**：v0.1.5/v0.1.6 新增功能（连通性检测、基本状态、终端风界面、安全操作二次确认、日志三分类、IPv6 优选、部署成功输出客户端地址、复制校验弹窗）与 relay 沙箱**尚未真机验证**；下文涉及这些功能时均按代码实现描述，实际表现以真机为准，文中逐项标注。
 
@@ -161,33 +162,32 @@ App「中转部署」页（底部标签），流程：选入口机 → 填参数
 
 ### 5.1 站点生成器
 
-打开 https://edge.weibreeze.com 的「中转 / 自建反代」区，填参数复制生成的命令，本地运行、按提示输 SSH 密码，或贴到入口机终端以 root 运行。生成器也提供卸载命令。
+打开 https://edge.weibreeze.com 的「中转 / 自建反代」区，填参数复制生成的命令，本地运行、按提示输 SSH 密码，或贴到入口机终端以 root 运行。生成器也提供卸载命令。部署/卸载命令下载固定 tag（v0.1.11）版 relay.sh 并验 sha256，校验通过才运行，不匹配或无 sha256 工具不运行；非法端口不生成命令。
 
 ### 5.2 App 只复制命令
 
-App 部署页填好参数点「只复制部署命令（不连 SSH）」，到入口机终端以 root 粘贴运行。命令会自动依次尝试四个下载地址（主地址 + 三个镜像），下载成功即运行 relay.sh。
+App 部署页填好参数点「只复制部署命令（不连 SSH）」，到入口机终端以 root 粘贴运行。命令会自动依次尝试四个下载地址（主地址 + 三个钉固定 tag 的镜像），每个地址下载后都验 sha256，校验通过才运行 relay.sh，不匹配换下一个地址，全部不匹配不运行。
 
 ### 5.3 手动命令
 
-SSH 登录入口机（root），先下载 relay.sh 再带参数运行：
+SSH 登录入口机（root）运行：下载固定 tag（v0.1.11）版
+relay.sh 并验 sha256，校验通过才运行，不匹配或无 sha256 工具不运行
+（主地址不通换下方镜像，只替换命令里的 URL，哈希不变）：
 
 ```sh
-# 下载（主地址不通换镜像，见下）
-curl -fsSL https://edge.weibreeze.com/relay.sh -o relay.sh
-
 # 中转示例：监听 20000，转发到节点 203.0.113.10:443，TCP+UDP
-EF_MODE=relay EF_LISTEN=20000 EF_TARGET=203.0.113.10 EF_TARGET_PORT=443 EF_PROTOCOL=both sh relay.sh
+t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=relay EF_LISTEN=20000 EF_TARGET=203.0.113.10 EF_TARGET_PORT=443 EF_PROTOCOL=both sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
 
 # 反代示例：监听 443，转发到 CF 优选 IP 104.16.0.1:443（固定 TCP）
-EF_MODE=reverse EF_LISTEN=443 EF_TARGET=104.16.0.1 EF_TARGET_PORT=443 sh relay.sh
+t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=reverse EF_LISTEN=443 EF_TARGET=104.16.0.1 EF_TARGET_PORT=443 sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
 ```
 
-下载镜像（主地址不通时换，relay.sh 与 cf-best.py 同理）：
+下载地址（relay.sh 0.3.2，sha256 `0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b`）：
 
 - https://edge.weibreeze.com/relay.sh
-- https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/relay.sh
-- https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/relay.sh
-- https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/relay.sh
+- https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh
+- https://raw.githubusercontent.com/XWF8188/EdgeForge/v0.1.11/scripts/relay.sh
+- https://cdn.statically.io/gh/XWF8188/EdgeForge/v0.1.11/scripts/relay.sh
 
 换目标或端口：改参数**重跑安装即可**，同模式旧配置被覆盖更新；覆盖前脚本自动备份旧版，验证失败自动回滚（见第八章）。
 
@@ -266,6 +266,7 @@ IPv6 优选（App 开关默认关、脚本 `--ipv6`）测出的 [地址]:端口 
 
 ### 9.1 下载与校验
 
+- relay.sh 本身：App/生成器/手工命令下载固定 tag（v0.1.11）版并验 sha256 `0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b`，校验通过才运行；不匹配或找不到 sha256 工具（sha256sum/shasum/openssl）时**拒绝运行**，换备选地址重试。主地址 edge.weibreeze.com 内容随仓库浮动，同样靠哈希把关。
 - realm 从 GitHub 官方仓库 zhboner/realm 的 release 下载，默认固定 **v2.6.2**，amd64 / arm64 双架构 **sha256 写死校验**（2026-12-29 实际下载官方资产计算，属 TOFU：信任首次下载的哈希）。校验不匹配或找不到 sha256 工具时**拒绝安装**。
 - `REALM_VERSION=latest` 或其它版本无固定校验和，脚本会明示警告；非必要不要用 latest。
 - 下载带超时与有限重试（curl 连接 15 秒/总 180 秒/重试 2 次；wget 超时 30 秒/试 2 次），不会无限卡死。
@@ -285,7 +286,9 @@ IPv6 优选（App 开关默认关、脚本 `--ipv6`）测出的 [地址]:端口 
 
 ### 9.4 启动验监听与失败回滚
 
-安装后脚本验证服务 active **且监听端口真的在监听**（用 ss/netstat 查；两者都没有时明示只能确认服务 active）。验证失败时：有旧版则自动恢复旧二进制/配置/服务并重启（已回滚到旧版配置并重启）；无旧版则停掉失败的服务。不会留一个装了一半、端口不通的服务假装成功。
+安装事务（relay 0.3.2 起，尚未真机验证）：先下载/校验/解压并把二进制、配置、服务文件、短码全部暂存好，才进入提交阶段停旧服务换文件；暂存失败旧服务未改动。提交任一步失败走统一回滚（恢复备份文件/启用状态、重启旧服务并复验监听），回滚验不了明示未完全成功、不报已恢复，备份保留。双模式二进制隔离：relay 用 edgeforge-relay、reverse 用 edgeforge-reverse，更新一模式不换另一模式的二进制。
+
+安装后脚本精确验证监听：协议/地址/端口/进程四者对上（ss/netstat/procfs）才报「监听已精确验证」；验不了报未验证并回滚，不以「服务 active」假报成功。验证失败时：有旧版则自动恢复旧二进制/配置/服务并重启复验；无旧版则停掉失败的服务。不会留一个装了一半、端口不通的服务假装成功。卸载后复查文件/启用链接/服务状态/进程/原监听端口，残留或无法验证不报成功。查看状态三代（edgeforge/edgeIP-forge/edge-forge）逐代列。
 
 ---
 
@@ -344,6 +347,7 @@ App 一键部署成功后，部署页会出现「客户端地址」区：入口�
 
 以下均已按代码实现、但**尚未真机验证**，使用时留意实际表现：
 
+- App v0.1.11 / relay 0.3.2：固定 tag + sha256、精确验监听、卸载复查、三代逐代列、安装事务与统一回滚复验、双模式二进制隔离、SSH 指纹期望值绑定、备份恢复快照回滚逐项核对、输出有界与远端超时、生成器非法参数不生成与 Windows 条件链。
 - App v0.1.5 新增：服务器连通性检测、系统/CPU/内存/硬盘基本状态、部署终端风界面、安全操作二次确认、日志三分类、IPv6 优选开关、十二地区胶囊布局。
 - relay 0.3.0 沙箱：systemd DynamicUser + ambient capability 绑低端口、OpenRC nobody + setcap 及降级路径。
 - `EF_LISTEN_ADDR=[::]` IPv6 双栈监听。

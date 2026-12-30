@@ -40,6 +40,7 @@ struct RelayView: View {
         let server: ServerProfile
         let command: String
         let title: String
+        let commandTimeoutSeconds: Int
         let fingerprint: String
         let publicKey: String
     }
@@ -145,7 +146,7 @@ struct RelayView: View {
                             if let server = selectedServer {
                                 startRun(server: server,
                                          command: RelayCommand.statusCommand,
-                                         title: "查看部署状态")
+                                         title: "查看部署状态", commandTimeoutSeconds: 120)
                             }
                         }
                         .disabled(selectedServer == nil || isBusy)
@@ -224,7 +225,8 @@ struct RelayView: View {
                     if let server = selectedServer {
                         startRun(server: server,
                                  command: RelayCommand.installCommand(config),
-                                 title: "一键部署（\(mode.displayName)）")
+                                 title: "一键部署（\(mode.displayName)）",
+                                 commandTimeoutSeconds: 900)
                     }
                 }
             } message: {
@@ -236,7 +238,7 @@ struct RelayView: View {
                     if let server = selectedServer {
                         startRun(server: server,
                                  command: RelayCommand.uninstallCommand,
-                                 title: "卸载全部部署")
+                                 title: "卸载全部部署", commandTimeoutSeconds: 300)
                     }
                 }
             } message: {
@@ -265,11 +267,15 @@ struct RelayView: View {
                         HostKeyStore.store(pending.publicKey,
                                            host: pending.server.host,
                                            port: pending.server.port)
-                        terminal.appendLine("指纹已确认并记录，开始执行。",
+                        terminal.appendLine("指纹已确认并记录，开始执行"
+                                            + "（执行连接将同连接核对该公钥后才发凭据）。",
                                             kind: .notice)
                         pendingTrust = nil
                         run(server: pending.server, command: pending.command,
-                            title: pending.title, resetTerminal: false)
+                            title: pending.title,
+                            commandTimeoutSeconds: pending.commandTimeoutSeconds,
+                            resetTerminal: false,
+                            expectedHostKey: pending.publicKey)
                     }
                 }
             } message: {
@@ -388,17 +394,23 @@ struct RelayView: View {
             + "地址；剪贴板可被其他 App 读取，粘贴后留意。"
     }
 
-    /// 执行入口：已记录指纹直接跑（不一致时 SSH 层阻断、不发凭据）；
-    /// 首次连接先无凭据探指纹，弹确认框，确认后才记录并执行。
-    private func startRun(server: ServerProfile, command: String, title: String) {
+    /// 执行入口：已记录指纹直接跑，但把已记录公钥作为期望公钥
+    /// 传给执行连接同连接核对（不一致时 SSH 层阻断、不发凭据）；
+    /// 首次连接先无凭据探指纹，弹确认框，确认的公钥原样传给
+    /// 执行连接核对后才发凭据。
+    private func startRun(server: ServerProfile, command: String, title: String,
+                          commandTimeoutSeconds: Int) {
         guard !isBusy else { return }
         if let error = server.validationError {
             message = error
             return
         }
         message = nil
-        if HostKeyStore.storedKey(host: server.host, port: server.port) != nil {
-            run(server: server, command: command, title: title, resetTerminal: true)
+        if let stored = HostKeyStore.storedKey(host: server.host,
+                                               port: server.port) {
+            run(server: server, command: command, title: title,
+                commandTimeoutSeconds: commandTimeoutSeconds,
+                resetTerminal: true, expectedHostKey: stored)
             return
         }
         isProbingTrust = true
@@ -414,12 +426,23 @@ struct RelayView: View {
             case .success(.firstSeen(let fingerprint, let publicKey, _)):
                 pendingTrust = PendingTrust(server: server, command: command,
                                             title: title,
+                                            commandTimeoutSeconds:
+                                                commandTimeoutSeconds,
                                             fingerprint: fingerprint,
                                             publicKey: publicKey)
             case .success(.matched):
-                // 探指纹期间别处已记录指纹：直接执行，SSH 层复核
-                run(server: server, command: command, title: title,
-                    resetTerminal: false)
+                // 探指纹期间别处已记录指纹：以已记录公钥为期望
+                // 公钥执行，SSH 层同连接核对；记录已被清则不执行
+                if let stored = HostKeyStore.storedKey(
+                    host: server.host, port: server.port) {
+                    run(server: server, command: command, title: title,
+                        commandTimeoutSeconds: commandTimeoutSeconds,
+                        resetTerminal: false, expectedHostKey: stored)
+                } else {
+                    terminal.appendLine("✗ 指纹记录已失效，未发送凭据、未执行，请重试。",
+                                        kind: .failure)
+                    message = "未成功，未生成历史日志（终端输出保留在上方）"
+                }
             case .success(.mismatched(let stored, let presented, _)):
                 terminal.appendLine("✗ 服务器指纹不一致，已阻断，未发送凭据。\n"
                                     + "已记录：\(stored)\n本次出示：\(presented)",
@@ -433,7 +456,8 @@ struct RelayView: View {
     }
 
     private func run(server: ServerProfile, command: String, title: String,
-                     resetTerminal: Bool) {
+                     commandTimeoutSeconds: Int,
+                     resetTerminal: Bool, expectedHostKey: String) {
         guard !isRunning else { return }
         isRunning = true
         if resetTerminal {
@@ -444,7 +468,10 @@ struct RelayView: View {
         terminal.appendCommand(command)
         runTask = Task { @MainActor in
             var succeeded = false
-            for await event in SSHService.run(server: server, command: command) {
+            for await event in SSHService.run(
+                server: server, command: command,
+                expectedHostKey: expectedHostKey,
+                commandTimeoutSeconds: commandTimeoutSeconds) {
                 switch event {
                 case .log(let text):
                     terminal.appendOutput(text)

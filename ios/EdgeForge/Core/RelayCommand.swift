@@ -44,12 +44,30 @@ enum RelayCommand {
         }
     }
 
-    /// relay.sh 下载地址：主地址 + 备选镜像（照 README 下载镜像一节）。
+    /// relay.sh 固定版本引用（发布 tag）：镜像一律钉 tag，
+    /// 不再跟 main 浮动。主地址 edge.weibreeze.com 由 Pages
+    /// 供 docs/relay.sh 原文、内容随仓库浮动，靠下面的
+    /// sha256 校验把关：内容与固定哈希不一致绝不运行，
+    /// 自动换下一个镜像。tag 发布前镜像地址不可达，属预期，
+    /// 发布顺序须先打 tag 再发 App/站点。
+    /// 【发布前必做】改过 scripts/relay.sh 后，必须重算
+    /// scriptSHA256（sha256sum scripts/relay.sh）并同步
+    /// docs/index.html 的 CF_SH_SHA256、确认本 ref 指向
+    /// 含该 relay.sh 的 tag/commit；三者不一致时部署命令
+    /// 会因校验失败拒绝运行（宁可失败，不跑未校验脚本）。
+    static let scriptPinnedRef = "v0.1.11"
+
+    /// 固定 relay.sh 的 sha256（与 docs/relay.sh 副本一致）。
+    static let scriptSHA256 =
+        "0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b"
+
+    /// relay.sh 下载地址：主地址 + 钉 tag 的备选镜像，
+    /// 每个地址下载后都先验 sha256、通过才运行。
     static let scriptURLs = [
         "https://edge.weibreeze.com/relay.sh",
-        "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/relay.sh",
-        "https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/relay.sh",
-        "https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/relay.sh",
+        "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@\(scriptPinnedRef)/scripts/relay.sh",
+        "https://raw.githubusercontent.com/XWF8188/EdgeForge/\(scriptPinnedRef)/scripts/relay.sh",
+        "https://cdn.statically.io/gh/XWF8188/EdgeForge/\(scriptPinnedRef)/scripts/relay.sh",
     ]
 
     // MARK: - 校验
@@ -110,25 +128,25 @@ enum RelayCommand {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    /// 一键部署命令：导出 EF_* 后依次试各下载地址，下载成功即运行 relay.sh，
-    /// 退出码原样返回。SSH 执行与「只复制命令」共用同一条。
-    /// 调用前必须 validate 通过；这里仍对每个值做单引号引用双保险。
-    static func installCommand(_ config: Config) -> String {
-        let listen = config.listenPort.trimmingCharacters(in: .whitespaces)
-        let target = config.target.trimmingCharacters(in: .whitespaces)
-        let targetPort = config.targetPort.trimmingCharacters(in: .whitespaces)
-        let env = [
-            "EF_MODE=\(shellQuoted(config.mode.rawValue))",
-            "EF_LISTEN=\(shellQuoted(listen))",
-            "EF_TARGET=\(shellQuoted(target))",
-            "EF_TARGET_PORT=\(shellQuoted(targetPort))",
-            "EF_PROTOCOL=\(shellQuoted(config.effectiveProtocol.rawValue))",
-        ].joined(separator: " ")
+    /// 下载固定 relay.sh 并校验 sha256 后运行的命令骨架：
+    /// 依次试各地址，下载成功先验哈希，匹配才运行并透传
+    /// 退出码；哈希不匹配换下一个地址，全部失败/不匹配
+    /// 报错退出、绝不运行未校验脚本。服务器无 sha256 工具
+    /// （sha256sum/shasum/openssl 皆无）同样拒绝运行。
+    private static func downloadVerifyRunCommand(env: [String]) -> String {
         let urls = scriptURLs.map(shellQuoted).joined(separator: " ")
         return """
-        export \(env); \
+        export \(env.joined(separator: " ")); \
         tmp=$(mktemp /tmp/edgeforge-relay.XXXXXX.sh) || exit 1; \
         trap 'rm -f "$tmp"' EXIT; \
+        expected=\(shellQuoted(scriptSHA256)); \
+        sha256_of() { if command -v sha256sum >/dev/null 2>&1; then \
+        sha256sum "$1" | awk '{print $1}'; \
+        elif command -v shasum >/dev/null 2>&1; then \
+        shasum -a 256 "$1" | awk '{print $1}'; \
+        elif command -v openssl >/dev/null 2>&1; then \
+        openssl dgst -sha256 "$1" | awk '{print $NF}'; \
+        else echo ''; fi; }; \
         dl() { if command -v curl >/dev/null 2>&1; then \
         curl -fsSL --connect-timeout 10 --max-time 60 "$1" -o "$tmp"; \
         elif command -v wget >/dev/null 2>&1; then \
@@ -136,21 +154,53 @@ enum RelayCommand {
         else echo '错误：服务器上没有 curl 也没有 wget，请先安装其一。' >&2; return 127; fi; }; \
         for url in \(urls); do \
         echo "下载 relay.sh：$url"; \
-        if dl "$url" && [ -s "$tmp" ]; then sh "$tmp"; exit $?; fi; \
-        echo '该地址下载失败，换下一个…'; done; \
-        echo '错误：所有下载地址都失败，检查服务器网络后重试。' >&2; exit 1
+        if dl "$url" && [ -s "$tmp" ]; then \
+        actual=$(sha256_of "$tmp"); \
+        if [ -z "$actual" ]; then \
+        echo '错误：服务器无 sha256 工具（sha256sum/shasum/openssl），无法校验，拒绝运行未校验脚本。' >&2; exit 1; fi; \
+        if [ "$actual" = "$expected" ]; then \
+        echo 'sha256 校验通过，开始运行 relay.sh。'; sh "$tmp"; exit $?; fi; \
+        echo "校验和不匹配（期望 $expected，实际 $actual），该地址内容不可信，换下一个…" >&2; \
+        else echo '该地址下载失败，换下一个…'; fi; done; \
+        echo '错误：所有下载地址都失败或校验和不匹配，未运行 relay.sh。检查服务器网络后重试。' >&2; exit 1
         """
     }
 
-    /// 查看部署状态（relay.sh 安装后写入的短码命令 edgeforge）。
+    /// 一键部署命令：导出 EF_* 后下载固定版 relay.sh，
+    /// sha256 校验通过才运行。SSH 执行与「只复制命令」共用。
+    /// 调用前必须 validate 通过；这里仍对每个值做单引号引用双保险。
+    static func installCommand(_ config: Config) -> String {
+        let listen = config.listenPort.trimmingCharacters(in: .whitespaces)
+        let target = config.target.trimmingCharacters(in: .whitespaces)
+        let targetPort = config.targetPort.trimmingCharacters(in: .whitespaces)
+        return downloadVerifyRunCommand(env: [
+            "EF_MODE=\(shellQuoted(config.mode.rawValue))",
+            "EF_LISTEN=\(shellQuoted(listen))",
+            "EF_TARGET=\(shellQuoted(target))",
+            "EF_TARGET_PORT=\(shellQuoted(targetPort))",
+            "EF_PROTOCOL=\(shellQuoted(config.effectiveProtocol.rawValue))",
+        ])
+    }
+
+    /// 查看部署状态：三代短码逐个检测，现行 edgeforge 的
+    /// info 本身逐代列三代状态；只有旧代短码时用旧短码
+    /// 查看并明示其状态可能不全，不假报未部署。
     static let statusCommand = """
     if command -v edgeforge >/dev/null 2>&1; then edgeforge; \
-    else echo '未检测到 edgeforge 命令：这台机器还没部署过中转/反代（或已被卸载）。'; fi
+    elif command -v edgeIP-forge >/dev/null 2>&1; then \
+    echo '检测到 edgeIP-forge 一代短码（旧版），以下为旧版状态输出，可能不全；重新部署可升级到现行版并逐代列状态。'; \
+    edgeIP-forge; \
+    elif command -v edge-forge >/dev/null 2>&1; then \
+    echo '检测到 edge-forge 一代短码（旧版），以下为旧版状态输出，可能不全；重新部署可升级到现行版并逐代列状态。'; \
+    edge-forge; \
+    else echo '未检测到 edgeforge/edgeIP-forge/edge-forge 任一短码：这台机器还没部署过中转/反代（或已被卸载）。'; fi
     """
 
-    /// 卸载全部（只删本项目文件/服务，relay.sh 短码 uninstall）。
-    static let uninstallCommand = """
-    if command -v edgeforge >/dev/null 2>&1; then edgeforge uninstall; \
-    else echo '未检测到 edgeforge 命令：没有可卸载的部署。'; fi
-    """
+    /// 卸载全部：下载固定版 relay.sh、sha256 校验通过后
+    /// ACTION=uninstall（只删本项目文件/服务，卸载后复查
+    /// 文件/启用链接/进程/原监听端口，残留不报成功）。
+    /// 不走服务器上可能过旧的短码卸载逻辑，避免旧版假成功。
+    static var uninstallCommand: String {
+        downloadVerifyRunCommand(env: ["ACTION=\(shellQuoted("uninstall"))"])
+    }
 }

@@ -378,7 +378,7 @@
     </div>
   </div>
   <nav class="entry-grid" aria-label="主要入口">
-    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.10</strong><span>iOS App（最低 iOS 26），CF 优选、五家机房测速、中转部署都在手机里。</span></a>
+    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.11</strong><span>iOS App（最低 iOS 26），CF 优选、五家机房测速、中转部署都在手机里。</span></a>
     <a class="entry-card" href="#module-cf"><span class="entry-no">02 · CF 优选</span><strong>CF 多地区优选</strong><span>生成本地命令扫 CF 官方 IP 段，按地区分组、一行一个 IP:端口排名，含手机版。</span></a>
     <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>五家机房测速</strong><span>DMIT 优化口径，RackNerd/Vultr/Hetzner 普通 BGP，BandwagonHost 第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟；各组生成测速命令。</span></a>
   </nav>
@@ -389,7 +389,7 @@
 <section id="edgeforge" class="module-box">
   <div class="module-head">
     <h2>一 · iOS App 下载 · EdgeForge</h2>
-    <span class="badge">v0.1.10 · 最低 iOS 26</span>
+    <span class="badge">v0.1.11 · 最低 iOS 26</span>
   </div>
   <p class="lead">原生 iOS App，主屏幕显示名就是「EdgeForge」。把测速和部署都搬进手机，不用再开电脑 / a-Shell。测速前同样要关代理 / VPN。</p>
   <div class="card">
@@ -407,6 +407,7 @@
           <li><strong>部署终端风界面</strong>：部署过程以终端风格界面呈现输出。</li>
           <li><strong>设置页</strong>：外观（常展）/ 备份与恢复（折叠）/ 清理缓存（折叠，显示大小、二次确认，不含历史日志/服务器配置/SSH 凭据）/ 历史日志（折叠，内含优选 IP / 机房测速 / 中转部署三类），展开状态记住。</li>
           <li><strong>安全操作二次确认</strong>：部署、卸载、删除服务器、忘记指纹、首次信任指纹等安全操作均先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。</li>
+          <li>v0.1.11：安全与假成功修复批——relay.sh 0.3.2 固定 tag + sha256 校验（不匹配不运行）、启动精确验监听/卸载复查/三代逐代列、安装事务暂存后提交与统一回滚复验、双模式二进制隔离；App SSH 指纹期望值绑定（无静默 TOFU）、备份恢复快照回滚逐项核对、输出有界与远端超时、PBKDF2 后台；生成器非法端口/域名不生成、Windows 下载条件链 + 版本核对，cf-best 参数/域名校验；尚未真机验证。</li>
           <li>v0.1.10：历史日志页改名设置（底部标签设置、齿轮图标），顺序外观（常展）/备份与恢复（折叠）/清理缓存（折叠，显示大小、二次确认，不含历史日志/服务器配置/SSH 凭据）/历史日志（折叠，内含三类）；尚未真机验证。</li>
           <li>v0.1.9：relay.sh 补齐上一代命名兼容（旧路径/命令/服务卸载一并清理）、机房胶囊标题与运营商标签同字体大小颜色、BandwagonHost 去中文名；尚未真机验证。</li>
           <li>v0.1.8：部署/查看状态/卸载成功才生成历史日志（不成功不生成、终端实时显示保留）、版本号移历史页最底部置中、机房测速胶囊标题加粗、五家展开描述精简；尚未真机验证。</li>
@@ -414,7 +415,7 @@
           <li><strong>三模式外观</strong>：日间 / 夜间 / 跟随系统，与本站一致。</li>
         </ul>
         <div class="actions">
-          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.10">下载 EdgeForge 0.1.10（未签名 IPA，需自行签名安装）</a>
+          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/v0.1.11">下载 EdgeForge 0.1.11（未签名 IPA，需自行签名安装）</a>
           <a class="btn" href="https://github.com/XWF8188/EdgeForge">GitHub 仓库</a>
         </div>
       </div>
@@ -737,7 +738,7 @@
     <h2>四 · 中转 / 自建反代</h2>
     <span class="badge">任意 VPS 都能当入口</span>
   </div>
-  <p class="lead">任意 VPS 都能当入口机。中转转给现有节点，反代转给 Cloudflare。relay.sh 0.3.1：realm 校验和校验、参数白名单、启动验监听、失败回滚；可选 EF_LISTEN_ADDR（默认 0.0.0.0 仅 IPv4，[::] 双栈未真机验证，仅命令可用）；服务沙箱：systemd 用 DynamicUser 低权用户 + ambient capability 绑低端口（如 443）+ ProtectSystem=strict 等，OpenRC 尝试 setcap 后以 nobody 运行、setcap 不可用时明示降级 root、无沙箱；沙箱尚未真机验证。</p>
+  <p class="lead">任意 VPS 都能当入口机。中转转给现有节点，反代转给 Cloudflare。relay.sh 0.3.2：部署命令下载固定 tag 版 relay.sh 并验 sha256（不匹配不运行）、realm 校验和校验、参数白名单、启动精确验监听（协议/地址/端口/进程，验不了报未验证并回滚）、卸载复查进程/端口/启用链接、三代状态逐代列、安装事务暂存后提交与统一回滚复验、双模式二进制隔离；尚未真机验证；可选 EF_LISTEN_ADDR（默认 0.0.0.0 仅 IPv4，[::] 双栈未真机验证，仅命令可用）；服务沙箱：systemd 用 DynamicUser 低权用户 + ambient capability 绑低端口（如 443）+ ProtectSystem=strict 等，OpenRC 尝试 setcap 后以 nobody 运行、setcap 不可用时明示降级 root、无沙箱；沙箱尚未真机验证。</p>
 
   <div class="layout layout-relay">
     <div class="card relay-form-card">
@@ -864,19 +865,32 @@
 /* === generator-logic-start（纯函数，可被 node 抽取/require 测试，无 DOM 依赖）=== */
 /* 脚本下载：主命令只用主地址 edge.weibreeze.com（docs/ 下放脚本副本，
    Pages 直接供原文），命令短；jsDelivr / GitHub raw / statically 三个镜像
-   作页面下方备选命令，主地址不通时手动换。镜像内容与主地址一致。 */
+   作页面下方备选命令，主地址不通时手动换。
+   relay.sh 镜像钉发布 tag（不跟 main 浮动），且每个地址下载后都验
+   sha256、匹配才运行；主地址内容随仓库浮动，靠哈希把关，不匹配
+   拒绝运行并提示换备选。【发布前必做】改过 scripts/relay.sh 后重算
+   CF_SH_SHA256（sha256sum scripts/relay.sh）、同步 App
+   RelayCommand.scriptSHA256、确认 CF_SH_PINNED_REF 指向含该
+   relay.sh 的 tag/commit；不一致时命令会校验失败拒绝运行。 */
 var CF_PY_URLS = [
   "https://edge.weibreeze.com/cf-best.py",
   "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/cf-best.py",
   "https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/cf-best.py",
   "https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/cf-best.py"
 ];
+var CF_SH_PINNED_REF = "v0.1.11";
+var CF_SH_SHA256 =
+  "0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b";
 var CF_SH_URLS = [
   "https://edge.weibreeze.com/relay.sh",
-  "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@main/scripts/relay.sh",
-  "https://raw.githubusercontent.com/XWF8188/EdgeForge/main/scripts/relay.sh",
-  "https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/relay.sh"
+  "https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@" + CF_SH_PINNED_REF + "/scripts/relay.sh",
+  "https://raw.githubusercontent.com/XWF8188/EdgeForge/" + CF_SH_PINNED_REF + "/scripts/relay.sh",
+  "https://cdn.statically.io/gh/XWF8188/EdgeForge/" + CF_SH_PINNED_REF + "/scripts/relay.sh"
 ];
+/* cf-best.py 期望版本：与 scripts/cf-best.py 的 __version__ 同步改；
+   下载后先 --version 核对，版本不符不运行（防下载失败/镜像滞后
+   时误跑本地旧脚本还以为是新版）。 */
+var CF_PY_EXPECTED_VERSION = "0.1.11";
 var CF_SH_MIRRORS = {
   edge: CF_SH_URLS[0],
   jsdelivr: CF_SH_URLS[1],
@@ -914,6 +928,35 @@ function cfDoubleQuoteEscape(s) {
 }
 function cfTrim(v) {
   return v === null || v === undefined ? "" : String(v).trim();
+}
+/* 隧道域名校验（与 cf-best.py validate_domain 同口径）：
+   只接受 FQDN，拒绝 IP/协议/端口/路径/下划线/空白；
+   合法时归一小写 ASCII（IDNA/punycode），非法返回 ""，
+   生成器不生成命令（域名会进 SNI/Host，不校验是注入面）。 */
+function cfNormalizeDomain(v) {
+  var text = cfTrim(v);
+  if (!text || text.length > 253) return "";
+  if (/[\s\/\\:@?#\[\]_!$'"<>|]/.test(text)) return "";
+  if (text.charAt(text.length - 1) === ".") text = text.slice(0, -1);
+  var host = "";
+  try { host = new URL("https://" + text).hostname.toLowerCase(); }
+  catch (e) { return ""; }
+  if (!host || host !== host.replace(/[^a-z0-9.-]/g, "")) return "";
+  var labels = host.split(".");
+  if (labels.length < 2) return "";
+  for (var i = 0; i < labels.length; i++) {
+    var label = labels[i];
+    if (label.length < 1 || label.length > 63) return "";
+    if (label.charAt(0) === "-" || label.charAt(label.length - 1) === "-") return "";
+    if (!/^[a-z0-9-]+$/.test(label)) return "";
+  }
+  if (/^[0-9]+$/.test(labels[labels.length - 1])) return "";
+  return host;
+}
+function cfDomainError(v) {
+  if (!cfTrim(v)) return "";
+  return cfNormalizeDomain(v) ? ""
+    : "隧道域名不合法，未生成命令：只填域名本身，如 tunnel.example.com，不要带协议、端口、路径或空格，也不要填 IP。";
 }
 function cfKeep(v) {
   var n = parseInt(v, 10);
@@ -979,31 +1022,56 @@ function cfDefaultArgs(opts, win) {
   return out;
 }
 
-/* 下载 cf-best.py 并运行 runCmd：只用一个下载地址（默认主地址
-   edge.weibreeze.com，opts.mirror 选备选镜像），命令短。
-   Windows（PowerShell 5.1 没有 &&）：curl.exe 下载后用 ; 接运行段；
-   下载失败时先别继续跑、换备选命令重试，避免误跑旧版脚本。
-   Mac / Linux：curl 下载成功才 && 运行，下载失败自动停下。 */
+/* 下载 cf-best.py、核对版本后才运行 runCmd：只用一个下载地址
+   （默认主地址 edge.weibreeze.com，opts.mirror 选备选镜像）。
+   下载失败或版本不符一律不运行并明说，避免误跑本地旧脚本
+   假成功。Windows PowerShell 5.1 没有 &&，用 $LASTEXITCODE
+   条件链实现同样的「成功才继续」语义（PowerShell 7 同样可用）；
+   Mac / Linux 用 if + && 条件链。 */
 function cfDownloadAndRun(win, runCmd, mirror) {
   var url = CF_PHONE_MIRRORS[cfTrim(mirror).toLowerCase()] || CF_PY_URLS[0];
-  if (win) return "curl.exe -fsSL " + url + " -o cf-best.py; " + runCmd;
-  return "curl -fsSL " + url + " -o cf-best.py && " + runCmd;
+  var expected = "EdgeForge cf-best " + CF_PY_EXPECTED_VERSION;
+  if (win) {
+    return "curl.exe -fsSL " + url + " -o cf-best.py; "
+      + "if ($LASTEXITCODE -ne 0) { Write-Host '下载失败，未运行"
+      + "（避免误跑本地旧版 cf-best.py）。换下方备选命令重试。' } "
+      + "else { $v = py cf-best.py --version; "
+      + "if ($v -ne '" + expected + "') { Write-Host \"版本核对失败："
+      + "下载到的是 $v，期望 " + expected + "，未运行。换下方备选命令重试。\" } "
+      + "else { " + runCmd + " } }";
+  }
+  return "if curl -fsSL " + url + " -o cf-best.py"
+    + " && python3 cf-best.py --version | grep -qx '" + expected + "'; "
+    + "then " + runCmd + "; "
+    + "else echo '下载或版本核对失败，未运行（期望 " + expected
+    + "）。换下方备选命令重试。' >&2; fi";
 }
 
-/* 中转部署远程命令：入口机上下载 relay.sh，只用一个下载地址（默认主地址
-   edge.weibreeze.com，mirror 选备选镜像，页面自动生成备选命令）。
-   先下到临时文件、成功才执行（直接管道时下载失败会喂给 sh 空输入、
-   静默假成功）；退出码透传，临时文件用完删除。 */
+/* 中转部署远程命令：入口机上下载固定版 relay.sh，只用一个下载
+   地址（默认主地址 edge.weibreeze.com，mirror 选备选镜像，页面
+   自动生成备选命令）。先下到临时文件、sha256 校验匹配才执行
+   （直接管道时下载失败会喂给 sh 空输入、静默假成功；镜像被
+   掉包/滞后时哈希不匹配拒绝运行）；无 sha256 工具同样拒绝。
+   退出码透传，临时文件用完删除。 */
 function cfRelayRemote(env, mirror) {
   var url = CF_SH_MIRRORS[cfTrim(mirror).toLowerCase()] || CF_SH_MIRRORS.edge;
-  return 't=$(mktemp); curl -fsSL ' + url + ' -o "$t" && env ' + env
-    + ' sh "$t"; r=$?; rm -f "$t"; exit $r';
+  return 't=$(mktemp); if curl -fsSL ' + url + ' -o "$t"; then '
+    + 'a=$(sha256sum "$t" 2>/dev/null | awk \'{print $1}\'); '
+    + '[ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk \'{print $1}\'); '
+    + '[ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk \'{print $NF}\'); '
+    + 'if [ "$a" = \'' + CF_SH_SHA256 + '\' ]; then '
+    + 'echo \'sha256 校验通过，开始运行 relay.sh。\'; env ' + env
+    + ' sh "$t"; r=$?; '
+    + 'else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行'
+    + '（期望 ' + CF_SH_SHA256 + '，实际 $a）。换备选命令重试。" >&2; r=1; fi; '
+    + 'else echo \'错误：relay.sh 下载失败，未运行。换备选命令重试。\' >&2; r=1; fi; '
+    + 'rm -f "$t"; exit $r';
 }
 
 /* CF 区：CF 多地区优选命令。域名为空返回 ""，由页面显示提示。 */
 function buildCfCommand(opts) {
   opts = opts || {};
-  var domain = cfTrim(opts.domain);
+  var domain = cfNormalizeDomain(opts.domain);
   if (!domain) return "";
   var win = cfIsWindows(opts);
   /* Windows PowerShell 5.1：没有 && 分隔符（用 ;），curl 是 Invoke-WebRequest
@@ -1045,10 +1113,28 @@ function cfSshTarget(ip, windows) {
   ip = cfTrim(ip);
   return /^[A-Za-z0-9._:\[\]-]+$/.test(ip) ? ip : cfQuoteFor(windows, ip);
 }
-function cfPort(v, fallback) {
-  var n = parseInt(v, 10);
-  if (!isFinite(n) || n < 1 || n > 65535) n = fallback;
-  return n;
+/* 严格端口校验：纯数字且 1-65535 才返回整数，否则 null。
+   非法端口绝不静默换默认值生成命令（会部署到错误端口）。 */
+function cfValidPort(v) {
+  var text = cfTrim(v);
+  if (!/^\d+$/.test(text)) return null;
+  var n = parseInt(text, 10);
+  return n >= 1 && n <= 65535 ? n : null;
+}
+/* 中转表单端口错误说明；无错误返回 ""。deployPorts=true 时
+   连监听/目标端口一起查，卸载只查 SSH 端口。 */
+function cfRelayPortError(opts, deployPorts) {
+  opts = opts || {};
+  if (cfValidPort(opts.sshPort) === null) {
+    return "SSH 端口非法（须为 1-65535 的数字），未生成命令。改好端口后自动生成。";
+  }
+  if (deployPorts && cfValidPort(opts.listenPort) === null) {
+    return "监听端口非法（须为 1-65535 的数字），未生成命令。改好端口后自动生成。";
+  }
+  if (deployPorts && cfValidPort(opts.targetPort) === null) {
+    return "目标端口非法（须为 1-65535 的数字），未生成命令。改好端口后自动生成。";
+  }
+  return "";
 }
 
 /* 中转部署区：中转 / 自建反代部署命令。IP / 目标为空返回 ""，由页面显示提示。
@@ -1061,19 +1147,20 @@ function buildRelayCommand(opts) {
   var protocol = cfTrim(opts.mode);
   if (kind === "reverse") protocol = "tcp";
   else if (["tcp", "udp", "both"].indexOf(protocol) < 0) protocol = "tcp";
+  if (cfRelayPortError(opts, true)) return "";
   var env = "EF_MODE=" + cfShellQuote(kind)
-    + " EF_LISTEN=" + cfShellQuote(cfPort(opts.listenPort, kind === "reverse" ? 443 : 8443))
+    + " EF_LISTEN=" + cfShellQuote(cfValidPort(opts.listenPort))
     + " EF_TARGET=" + cfShellQuote(target)
-    + " EF_TARGET_PORT=" + cfShellQuote(cfPort(opts.targetPort, 443))
+    + " EF_TARGET_PORT=" + cfShellQuote(cfValidPort(opts.targetPort))
     + " EF_PROTOCOL=" + cfShellQuote(protocol);
   var remote = cfRelayRemote(env, opts.mirror);
   if (cfIsWindows(opts)) {
     /* PowerShell 双引号会展开 $/反引号且 \" 不是转义符：远程命令整体用
        PS 单引号包裹（内部单引号翻倍），原样传给远程 sh */
-    return "ssh -p " + cfPort(opts.sshPort, 22) + " root@" + cfSshTarget(ip, true)
+    return "ssh -p " + cfValidPort(opts.sshPort) + " root@" + cfSshTarget(ip, true)
       + " " + cfPsQuote(remote);
   }
-  return "ssh -p " + cfPort(opts.sshPort, 22) + " root@" + cfSshTarget(ip)
+  return "ssh -p " + cfValidPort(opts.sshPort) + " root@" + cfSshTarget(ip)
     + " \"" + cfDoubleQuoteEscape(remote) + "\"";
 }
 
@@ -1082,12 +1169,13 @@ function buildRelayUninstallCommand(opts) {
   opts = opts || {};
   var ip = cfTrim(opts.ip);
   if (!ip) return "";
+  if (cfRelayPortError(opts, false)) return "";
   var remote = cfRelayRemote("ACTION=uninstall", opts.mirror);
   if (cfIsWindows(opts)) {
-    return "ssh -p " + cfPort(opts.sshPort, 22) + " root@" + cfSshTarget(ip, true)
+    return "ssh -p " + cfValidPort(opts.sshPort) + " root@" + cfSshTarget(ip, true)
       + " " + cfPsQuote(remote);
   }
-  return "ssh -p " + cfPort(opts.sshPort, 22) + " root@" + cfSshTarget(ip)
+  return "ssh -p " + cfValidPort(opts.sshPort) + " root@" + cfSshTarget(ip)
     + " \"" + cfDoubleQuoteEscape(remote) + "\"";
 }
 
@@ -1190,7 +1278,7 @@ var CF_PHONE_MIRRORS = {
    opts.mirror 选备选镜像。 */
 function buildPhoneCommand(opts) {
   opts = opts || {};
-  var domain = cfTrim(opts.domain);
+  var domain = cfNormalizeDomain(opts.domain);
   if (!domain) return "";
   var win = cfIsWindows(opts);
   var run = (win ? "py" : "python3") + " cf-best.py --phone --domain "
@@ -1222,6 +1310,13 @@ var CFForge = {
   buildProviderSpeedCommand: buildProviderSpeedCommand,
   buildRelayCommand: buildRelayCommand,
   buildRelayUninstallCommand: buildRelayUninstallCommand,
+  validPort: cfValidPort,
+  normalizeDomain: cfNormalizeDomain,
+  domainError: cfDomainError,
+  relayPortError: cfRelayPortError,
+  SH_PINNED_REF: CF_SH_PINNED_REF,
+  SH_SHA256: CF_SH_SHA256,
+  PY_EXPECTED_VERSION: CF_PY_EXPECTED_VERSION,
   RANGES_V4: CF_RANGES_V4,
   sampleIps: cfSampleIps,
   rankResults: cfRankResults,
@@ -1253,6 +1348,8 @@ if (typeof document !== "undefined") {
       var cmd = "", cmdWin = "", placeholder = "";
       if (!val("cf-domain")) {
         placeholder = "先填隧道域名，填好这里自动生成命令。";
+      } else if (CFForge.domainError(val("cf-domain"))) {
+        placeholder = CFForge.domainError(val("cf-domain"));
       } else if (!regions.length) {
         placeholder = "至少勾选一个地区，勾好这里自动生成命令。";
       } else if (!ports.length) {
@@ -1314,7 +1411,8 @@ if (typeof document !== "undefined") {
       delete phoneOpts.mirror;
       phoneOpts.platform = "windows";
       var phoneCmdWin = phoneReady ? CFForge.buildPhoneCommand(phoneOpts) : "";
-      var phonePlaceholder = "先填隧道域名并至少勾选一个地区和一个端口，填好这里自动生成手机版命令。";
+      var phonePlaceholder = CFForge.domainError(val("cf-domain"))
+        || "先填隧道域名并至少勾选一个地区和一个端口，填好这里自动生成手机版命令。";
       $("phone-cmd").textContent = phoneCmd || phonePlaceholder;
       $("phone-cmd-jsdelivr").textContent = phoneCmdJsdelivr || phonePlaceholder;
       $("phone-cmd-raw").textContent = phoneCmdRaw || phonePlaceholder;
@@ -1401,8 +1499,11 @@ if (typeof document !== "undefined") {
       relayOpts.platform = "windows";
       var cmdWin = CFForge.buildRelayCommand(relayOpts);
       var relayPlaceholder = "";
+      var portError = CFForge.relayPortError(relayOpts, true);
       if (!ip) {
         relayPlaceholder = "先填入口服务器 IP，填好这里自动生成部署命令。";
+      } else if (portError) {
+        relayPlaceholder = portError;
       } else if (!target) {
         relayPlaceholder = reverse
           ? "再填目标 CF IP 或域名（CF 区测出的优选 IP），填好这里自动生成部署命令。"
@@ -1419,7 +1520,11 @@ if (typeof document !== "undefined") {
       var uninstallWin = CFForge.buildRelayUninstallCommand({
         ip: ip, sshPort: val("relay-ssh-port"), platform: "windows"
       });
-      var uninstallPlaceholder = "先填入口服务器 IP，填好这里自动生成卸载命令。";
+      var uninstallPortError = CFForge.relayPortError(
+        { sshPort: val("relay-ssh-port") }, false);
+      var uninstallPlaceholder = ip && uninstallPortError
+        ? uninstallPortError
+        : "先填入口服务器 IP，填好这里自动生成卸载命令。";
       $("relay-uninstall-cmd").textContent = uninstall || uninstallPlaceholder;
       $("relay-uninstall-cmd-win").textContent = uninstallWin || uninstallPlaceholder;
       $("copy-relay-uninstall").disabled = !uninstall;

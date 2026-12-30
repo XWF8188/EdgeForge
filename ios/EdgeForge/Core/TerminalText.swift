@@ -1,9 +1,12 @@
 import Foundation
 
-/// 部署终端的纯文本层：ANSI 转义剥离 + 逐行流式缓冲。
-/// 选剥离而非颜色映射：relay.sh 输出以纯文本为主，剥离实现
-/// 轻量且不会把远端颜色码带进界面/复制日志；成功/失败状态行
-/// 由 App 自己上色。缓冲上限 500 行防长输出卡顿，不加动画/模糊。
+/// 部署终端的纯文本层：ANSI 转义剥离 + 输出有界过滤 +
+/// 逐行流式缓冲。选剥离而非颜色映射：relay.sh 输出以纯文本
+/// 为主，剥离实现轻量且不会把远端颜色码带进界面/复制日志；
+/// 成功/失败状态行由 App 自己上色。远端输出先过
+/// BoundedOutputFilter（单行截断 + 总量上限），缓冲再限
+/// 500 行 × 单行上限，防恶意/失控远端输出卡死界面与日志，
+/// 不加动画/模糊。
 enum TerminalText {
     /// 剥离 ANSI 转义序列（CSI 颜色/光标、OSC 标题/超链接、
     /// 字符集切换等）与除 \n \r \t 外的 C0 控制字符。
@@ -61,6 +64,77 @@ enum TerminalText {
     }
 }
 
+/// SSH 输出有界过滤：单行超上限截断并标注、总量超上限后
+/// 丢弃后续输出并只标注一次（仍继续排空流，不让远端写阻塞；
+/// 命令本身另有远端超时兜底）。按字符计，\r 视为行重置
+/// （进度条覆盖不累计行长）。过滤在 SSH 层做，界面/历史
+/// 日志拿到的永远是有界文本。
+struct BoundedOutputFilter {
+    static let defaultMaxLineCharacters = 4_096
+    static let defaultMaxTotalCharacters = 512 * 1_024
+    static let lineTruncationMarker = "…[单行过长已截断]"
+    static let totalTruncationMarker =
+        "\n…[输出总量已达上限，后续输出已丢弃，命令仍在运行至结束/超时]\n"
+
+    let maxLineCharacters: Int
+    let maxTotalCharacters: Int
+    private var currentLineCharacters = 0
+    private var emittedCharacters = 0
+    private var lineTruncated = false
+    private(set) var totalTruncated = false
+    private(set) var droppedCharacters = 0
+
+    init(maxLineCharacters: Int = defaultMaxLineCharacters,
+         maxTotalCharacters: Int = defaultMaxTotalCharacters) {
+        self.maxLineCharacters = max(16, maxLineCharacters)
+        self.maxTotalCharacters = max(64, maxTotalCharacters)
+    }
+
+    /// 喂入一块解码后文本，返回可安全展示/保存的有界文本。
+    mutating func append(_ chunk: String) -> String {
+        if totalTruncated {
+            droppedCharacters += chunk.count
+            return ""
+        }
+        var output = ""
+        output.reserveCapacity(min(chunk.count, maxTotalCharacters))
+        for scalar in chunk.unicodeScalars {
+            if scalar == "\n" || scalar == "\r" {
+                if lineTruncated {
+                    output += Self.lineTruncationMarker
+                    emittedCharacters += Self.lineTruncationMarker.count
+                    lineTruncated = false
+                }
+                output.unicodeScalars.append(scalar)
+                emittedCharacters += 1
+                currentLineCharacters = 0
+            } else if currentLineCharacters < maxLineCharacters {
+                output.unicodeScalars.append(scalar)
+                emittedCharacters += 1
+                currentLineCharacters += 1
+            } else {
+                lineTruncated = true
+                droppedCharacters += 1
+            }
+            if emittedCharacters >= maxTotalCharacters {
+                totalTruncated = true
+                output += Self.totalTruncationMarker
+                // 本块剩余字符计入丢弃数（粗略即可，只作诊断）
+                droppedCharacters += max(0, chunk.count - output.count)
+                break
+            }
+        }
+        return output
+    }
+
+    /// 流结束时补单行截断标注（尾行无换行也明示截断过）。
+    mutating func flush() -> String {
+        guard lineTruncated, !totalTruncated else { return "" }
+        lineTruncated = false
+        return Self.lineTruncationMarker
+    }
+}
+
 /// 逐行流式终端缓冲：SSH 分块输出喂 appendOutput，完整行入列、
 /// 未完的尾行作 partial 实时显示；\r 按终端语义回行首覆盖
 /// （下载进度条类输出不刷屏），\r\n 按换行处理。
@@ -80,9 +154,13 @@ struct TerminalBuffer: Equatable {
     }
 
     static let maxLines = 500
+    /// 单行字符上限（与 BoundedOutputFilter 同口径的第二道防线：
+    /// 即使调用方漏过过滤，partial/行文本也不会无界增长）。
+    static let maxLineCharacters = BoundedOutputFilter.defaultMaxLineCharacters
 
     private(set) var lines: [Line] = []
     private(set) var partial = ""
+    private var partialCharacters = 0
     private var nextID = 0
     private var pendingCR = false
 
@@ -107,19 +185,25 @@ struct TerminalBuffer: Equatable {
                 pendingCR = false
                 if character == "\n" {
                     push(partial, kind: .output)
-                    partial = ""
+                    partial = ""; partialCharacters = 0
                     continue
                 }
-                partial = "" // \r 后非换行：回行首覆盖当前行
+                partial = ""; partialCharacters = 0 // \r 后非换行：回行首覆盖
             }
             switch character {
             case "\n":
                 push(partial, kind: .output)
-                partial = ""
+                partial = ""; partialCharacters = 0
             case "\r":
                 pendingCR = true
             default:
-                partial.append(character)
+                if partialCharacters < Self.maxLineCharacters {
+                    partial.append(character)
+                    partialCharacters += 1
+                } else if partialCharacters == Self.maxLineCharacters {
+                    partial += BoundedOutputFilter.lineTruncationMarker
+                    partialCharacters += 1
+                }
             }
         }
     }
@@ -127,7 +211,7 @@ struct TerminalBuffer: Equatable {
     /// App 自己的整行（提示/状态行）；多行文本逐行入列。
     mutating func appendLine(_ text: String, kind: Kind) {
         flushPartial()
-        for part in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        for part in text.prefix(65_536).split(separator: "\n", omittingEmptySubsequences: false) {
             push(String(part), kind: kind)
         }
     }
@@ -135,7 +219,7 @@ struct TerminalBuffer: Equatable {
     /// 命令回显：首行 $ 开头，续行两空格对齐。
     mutating func appendCommand(_ command: String) {
         flushPartial()
-        let parts = command.split(separator: "\n", omittingEmptySubsequences: false)
+        let parts = command.prefix(65_536).split(separator: "\n", omittingEmptySubsequences: false)
         for (index, part) in parts.enumerated() {
             push((index == 0 ? "$ " : "  ") + part, kind: .command)
         }
@@ -145,12 +229,16 @@ struct TerminalBuffer: Equatable {
         pendingCR = false
         if !partial.isEmpty {
             push(partial, kind: .output)
-            partial = ""
+            partial = ""; partialCharacters = 0
         }
     }
 
     private mutating func push(_ text: String, kind: Kind) {
-        lines.append(Line(id: nextID, text: text, kind: kind))
+        let bounded = text.count > Self.maxLineCharacters
+            ? String(text.prefix(Self.maxLineCharacters))
+                + BoundedOutputFilter.lineTruncationMarker
+            : text
+        lines.append(Line(id: nextID, text: bounded, kind: kind))
         nextID += 1
         if lines.count > Self.maxLines {
             lines.removeFirst(lines.count - Self.maxLines)

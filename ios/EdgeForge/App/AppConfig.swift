@@ -9,7 +9,7 @@ import SwiftUI
 /// 版本在 App 内设置页底部版本行可见，引用本文件 version。
 enum AppConfig {
     static let displayName = "EdgeForge"
-    static let version = "0.1.10"
+    static let version = "0.1.11"
 
     /// 外观模式的 @AppStorage 键（RootTabView 应用、SettingsView 设置共用）。
     static let appearanceStorageKey = "app.appearance"

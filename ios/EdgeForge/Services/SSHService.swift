@@ -7,27 +7,86 @@ import Network
 
 /// SSH 执行层：连接 + 流式执行一条命令。
 /// 自 ArgoSSH 同名文件裁剪移植（去掉终端/状态轮询/AI/日志系统，
-/// 文案中文直写）；TOFU host key、密码+私钥双凭据回退、算法兼容集
-/// 与 ArgoSSH 现行代码保持一致。文件末尾的连通性检测 API 更严：
-/// 先无凭据探指纹、用户确认后才单凭据认证一次（见检测扩展）。
+/// 文案中文直写）；密码+私钥双凭据回退、算法兼容集与 ArgoSSH
+/// 现行代码保持一致。host key 无静默 TOFU：任何发凭据的连接
+/// 都必须带期望公钥（用户已确认/已记录的那把），在同一连接的
+/// host key 校验阶段核对一致后才进入认证、才发凭据；无期望
+/// 公钥或不一致一律阻断。文件末尾连通性检测同口径：先无凭据
+/// 探指纹、用户确认后才单凭据认证一次（见检测扩展）。
 
-/// host key 的本地记录（TOFU：首次连接记下，之后不一致就拒绝）。
+/// host key 的本地记录（用户确认后才记下，之后不一致就拒绝）。
 /// 存的是服务器公钥（公开信息），不是凭据，可放 UserDefaults。
+/// 键用结构化编码（长度前缀）：IPv6 host 本身含冒号，
+/// 旧 "host:port" 拼接键有歧义/碰撞（如 host 含冒号时与
+/// 另一 host+port 拼出同键），新键无歧义；读时回退旧键
+/// 并迁移，forget 两键都删，旧记录不丢、不冒充。
 enum HostKeyStore {
+    /// 结构化地址键：v2|<host 字符数>|<host 小写去空白>|<port>。
+    /// 备份文件 hostKeys 也用此键（见 BackupService）。
+    static func structuredKey(host: String, port: Int) -> String {
+        let normalized = host.trimmingCharacters(in: .whitespaces)
+            .lowercased()
+        return "v2|\(normalized.count)|\(normalized)|\(port)"
+    }
+
+    /// 解析结构化键；格式不符返回 nil。
+    static func parseStructuredKey(_ key: String)
+        -> (host: String, port: Int)? {
+        guard key.hasPrefix("v2|") else { return nil }
+        let rest = key.dropFirst(3)
+        guard let bar = rest.firstIndex(of: "|"),
+              let length = Int(rest[..<bar]), length > 0, length <= 253
+        else { return nil }
+        let afterLength = rest[rest.index(after: bar)...]
+        guard afterLength.count > length else { return nil }
+        let hostEnd = afterLength.index(afterLength.startIndex,
+                                        offsetBy: length)
+        let host = String(afterLength[..<hostEnd])
+        let tail = afterLength[hostEnd...]
+        guard tail.hasPrefix("|"),
+              let port = Int(tail.dropFirst()),
+              (1...65535).contains(port),
+              host == host.trimmingCharacters(in: .whitespaces)
+                  .lowercased(),
+              !host.contains(where: { $0.isWhitespace }) else {
+            return nil
+        }
+        return (host, port)
+    }
+
     private static func key(host: String, port: Int) -> String {
+        "hostkey." + structuredKey(host: host, port: port)
+    }
+
+    private static func legacyKey(host: String, port: Int) -> String {
         "hostkey.\(host.lowercased()):\(port)"
     }
 
     static func storedKey(host: String, port: Int) -> String? {
-        UserDefaults.standard.string(forKey: key(host: host, port: port))
+        if let current = UserDefaults.standard.string(
+            forKey: key(host: host, port: port)) {
+            return current
+        }
+        // 旧键回退并迁移到结构化键（旧键保留到 forget 时删，
+        // 防迁移写失败丢信任记录）
+        guard let legacy = UserDefaults.standard.string(
+            forKey: legacyKey(host: host, port: port)) else {
+            return nil
+        }
+        UserDefaults.standard.set(legacy, forKey: key(host: host, port: port))
+        return legacy
     }
 
     static func store(_ publicKey: String, host: String, port: Int) {
         UserDefaults.standard.set(publicKey, forKey: key(host: host, port: port))
+        UserDefaults.standard.removeObject(
+            forKey: legacyKey(host: host, port: port))
     }
 
     static func forget(host: String, port: Int) {
         UserDefaults.standard.removeObject(forKey: key(host: host, port: port))
+        UserDefaults.standard.removeObject(
+            forKey: legacyKey(host: host, port: port))
     }
 
     /// OpenSSH 风格指纹：SHA256:<base64>（去掉末尾 =）。
@@ -45,23 +104,25 @@ enum HostKeyStore {
 
 struct HostKeyMismatchError: Error {}
 
-/// 指纹尚未经用户确认（检测路径 requireStored 模式）：拒绝继续，
+/// 指纹尚未经用户确认（requireStored 无期望公钥）：拒绝继续，
 /// 凭据不会被发送。
 struct HostKeyUnconfirmedError: Error {}
 
-/// host key 校验模式。run() 本身仍是 deploymentTOFU，但部署界面
-/// 首次连接先 probeOnly 探指纹、用户确认记录后才调用 run()，
-/// 不再静默信任；检测路径同样更严：probeOnly 只拿指纹不记录、
-/// 不发凭据，等用户在界面确认；requireStored 只认已记录指纹，
-/// 无记录/不一致都阻断且不发凭据。
+/// host key 校验模式（无静默 TOFU 模式）：
+/// probeOnly 只拿指纹不记录、不发凭据，等用户在界面确认；
+/// requireStored 必须带期望公钥（用户刚确认的、或已记录的
+/// 那把），同一连接上出示的公钥与期望逐字一致才放行认证，
+/// 无期望/不一致都阻断且不发凭据。期望公钥在建连接前快照，
+/// 校验时不重读 UserDefaults，防确认与连接之间记录被换。
 enum HostKeyValidationMode {
-    case deploymentTOFU
     case probeOnly
     case requireStored
 }
 
-/// Citadel 的 .custom 委托入口：把服务器出示的 host key 和本地记录比对。
-final class TOFUHostKeyDelegate: NIOSSHClientServerAuthenticationDelegate,
+/// Citadel 的 .custom 委托入口：把服务器出示的 host key 与
+/// 期望公钥/本地记录快照比对；校验发生在认证之前，失败即
+/// 断开，密码/私钥不会被发送。
+final class HostKeyValidationDelegate: NIOSSHClientServerAuthenticationDelegate,
     @unchecked Sendable {
     enum Outcome {
         case firstSeen(fingerprint: String)
@@ -69,9 +130,11 @@ final class TOFUHostKeyDelegate: NIOSSHClientServerAuthenticationDelegate,
         case mismatched(storedFingerprint: String, presentedFingerprint: String)
     }
 
-    private let host: String
-    private let port: Int
     private let mode: HostKeyValidationMode
+    /// 建连接前快照的已记录公钥（校验时不重读，防中途被换）。
+    private let storedSnapshot: String?
+    /// 期望公钥：调用方传入的用户已确认公钥；未传时用已记录快照。
+    private let expectedPublicKey: String?
     private let lock = NSLock()
     private var _outcome: Outcome?
     private var _presentedPublicKey: String?
@@ -89,10 +152,11 @@ final class TOFUHostKeyDelegate: NIOSSHClientServerAuthenticationDelegate,
         return _outcome
     }
 
-    init(host: String, port: Int, mode: HostKeyValidationMode = .deploymentTOFU) {
-        self.host = host
-        self.port = port
+    init(host: String, port: Int, mode: HostKeyValidationMode,
+         expectedPublicKey: String? = nil) {
         self.mode = mode
+        self.storedSnapshot = HostKeyStore.storedKey(host: host, port: port)
+        self.expectedPublicKey = expectedPublicKey ?? storedSnapshot
     }
 
     func validateHostKey(hostKey: NIOSSHPublicKey,
@@ -103,29 +167,41 @@ final class TOFUHostKeyDelegate: NIOSSHClientServerAuthenticationDelegate,
         _presentedPublicKey = presented
         lock.unlock()
 
-        if let stored = HostKeyStore.storedKey(host: host, port: port) {
-            if stored == presented {
+        switch mode {
+        case .probeOnly:
+            // 只探指纹：不记录、不发凭据（认证委托不提供凭据）。
+            if let stored = storedSnapshot {
+                if stored == presented {
+                    setOutcome(.matched(fingerprint: fingerprint))
+                    validationCompletePromise.succeed(())
+                } else {
+                    setOutcome(.mismatched(
+                        storedFingerprint: HostKeyStore.fingerprint(
+                            ofOpenSSHPublicKey: stored),
+                        presentedFingerprint: fingerprint))
+                    validationCompletePromise.fail(HostKeyMismatchError())
+                }
+            } else {
+                setOutcome(.firstSeen(fingerprint: fingerprint))
+                validationCompletePromise.succeed(())
+            }
+        case .requireStored:
+            // 同连接核对期望公钥：一致才放行到认证阶段发凭据；
+            // 无期望公钥（未确认）或不一致一律阻断，凭据不发。
+            guard let expected = expectedPublicKey else {
+                setOutcome(.firstSeen(fingerprint: fingerprint))
+                validationCompletePromise.fail(HostKeyUnconfirmedError())
+                return
+            }
+            if presented == expected {
                 setOutcome(.matched(fingerprint: fingerprint))
                 validationCompletePromise.succeed(())
             } else {
                 setOutcome(.mismatched(
-                    storedFingerprint: HostKeyStore.fingerprint(ofOpenSSHPublicKey: stored),
-                    presentedFingerprint: fingerprint
-                ))
+                    storedFingerprint: HostKeyStore.fingerprint(
+                        ofOpenSSHPublicKey: expected),
+                    presentedFingerprint: fingerprint))
                 validationCompletePromise.fail(HostKeyMismatchError())
-            }
-        } else {
-            setOutcome(.firstSeen(fingerprint: fingerprint))
-            switch mode {
-            case .deploymentTOFU:
-                HostKeyStore.store(presented, host: host, port: port)
-                validationCompletePromise.succeed(())
-            case .probeOnly:
-                // 只探指纹：不记录；随后认证委托不提供任何凭据，
-                // 连接以认证失败结束，密码/私钥不会被发送。
-                validationCompletePromise.succeed(())
-            case .requireStored:
-                validationCompletePromise.fail(HostKeyUnconfirmedError())
             }
         }
     }
@@ -284,10 +360,14 @@ enum SSHService {
     }
 
     /// 连接服务器并流式执行命令（凭据自动从 Keychain 读）。
-    /// 取消订阅（界面点断开）会断开 SSH；命令统一 bash -c 包一层，
-    /// 保证在任何登录 shell 下都能跑。
+    /// expectedHostKey 必传（用户已确认/已记录的公钥，无默认值，
+    /// 调用方无法静默 TOFU）：同一连接上出示公钥与期望一致后
+    /// 才发凭据。取消订阅（界面点断开）会断开 SSH；命令统一
+    /// bash -c 包一层，保证在任何登录 shell 下都能跑。
     static func run(server: ServerProfile, command: String,
-                    connectTimeoutSeconds: Int = 20) -> AsyncStream<SSHRunEvent> {
+                    expectedHostKey: String,
+                    connectTimeoutSeconds: Int = 20,
+                    commandTimeoutSeconds: Int = 900) -> AsyncStream<SSHRunEvent> {
         let credentials: SSHCredentials
         do {
             credentials = try self.credentials(for: server)
@@ -303,7 +383,10 @@ enum SSHService {
             let task = Task.detached(priority: .utility) {
                 await execute(server: server, credentials: credentials,
                               command: command,
+                              expectedHostKey: expectedHostKey,
                               connectTimeoutSeconds: connectTimeoutSeconds,
+                              commandTimeoutSeconds:
+                                  min(max(commandTimeoutSeconds, 10), 3600),
                               continuation: continuation)
                 continuation.finish()
             }
@@ -315,7 +398,9 @@ enum SSHService {
 
     private static func execute(
         server: ServerProfile, credentials: SSHCredentials, command: String,
+        expectedHostKey: String,
         connectTimeoutSeconds: Int,
+        commandTimeoutSeconds: Int,
         continuation: AsyncStream<SSHRunEvent>.Continuation
     ) async {
         // 先解析私钥：解析失败且存了密码时降级为只用密码并明说；
@@ -339,7 +424,9 @@ enum SSHService {
             return
         }
 
-        let delegate = TOFUHostKeyDelegate(host: server.host, port: server.port)
+        let delegate = HostKeyValidationDelegate(
+            host: server.host, port: server.port, mode: .requireStored,
+            expectedPublicKey: expectedHostKey)
         let authDelegate = SSHFallbackAuthDelegate(
             username: server.username, credentials: credentials, parsedKey: parsedKey)
         var settings = SSHClientSettings(
@@ -369,17 +456,17 @@ enum SSHService {
                 continuation.yield(.notice("登录顺序：先\(first)，被拒绝再试\(second)。"))
             }
             continuation.yield(.notice("正在连接 \(server.host):\(server.port) …"))
-            let connected = try await SSHClient.connect(to: settings)
+            let connected = try await connectWithDeadline(
+                settings, seconds: connectTimeoutSeconds + 10)
             client = connected
 
             switch delegate.outcome {
-            case .firstSeen(let fingerprint):
-                continuation.yield(.notice(
-                    "首次连接，已记录服务器指纹 \(fingerprint)。"
-                    + "如与服务器上 ssh-keygen 显示的不一致，请立即断开核查。"))
             case .matched(let fingerprint):
-                continuation.yield(.notice("服务器指纹核对一致（\(fingerprint)）。"))
-            case .mismatched, .none:
+                continuation.yield(.notice(
+                    "服务器指纹与期望公钥同连接核对一致（\(fingerprint)），凭据在此后发送。"))
+            case .firstSeen, .mismatched, .none:
+                // requireStored 下走到这里只可能是 matched；
+                // 其余情况连接已在校验阶段被阻断、凭据未发。
                 break
             }
             let attempted = authDelegate.attemptedKinds
@@ -391,23 +478,77 @@ enum SSHService {
                 continuation.yield(.notice("已用\(used.displayName)登录。"))
             }
 
-            continuation.yield(.notice("已连接，开始执行…"))
-            let wrapped = "bash -c \(shellQuoted(command))"
-            let stream = try await connected.executeCommandStream(wrapped)
-            var decoder = IncrementalUTF8Decoder()
-            for try await event in stream {
-                try Task.checkCancellation()
-                switch event {
-                case .stdout(let buffer), .stderr(let buffer):
-                    let text = decoder.decode(buffer.readableBytesView)
-                    if !text.isEmpty {
-                        continuation.yield(.log(text))
-                    }
+            continuation.yield(.notice(
+                "已连接，开始执行（远端超时 \(commandTimeoutSeconds) 秒，"
+                + "输出单行/总量有界截断）…"))
+            let timeoutMarker = "EDGEFORGE_TIMEOUT_"
+                + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            let wrapped = "bash -c \(shellQuoted(remoteTimeoutCommand(
+                command: command, seconds: commandTimeoutSeconds,
+                shell: "bash", timeoutMarker: timeoutMarker)))"
+            // 本地截止兜底：远端 watchdog 失效/无 setsid+timeout
+            // 时，到点主动断开，不无限等（远端进程可能残留，
+            // 失败文案如实说明）。
+            let deadline = DeadlineFlag()
+            let deadlineTask = Task {
+                try? await Task.sleep(
+                    nanoseconds: UInt64(commandTimeoutSeconds + 45)
+                        * 1_000_000_000)
+                if !Task.isCancelled {
+                    deadline.markFired()
+                    try? await connected.close()
                 }
             }
-            let tail = decoder.flush()
-            if !tail.isEmpty {
-                continuation.yield(.log(tail))
+            defer { deadlineTask.cancel() }
+            var sawTimeoutMarker = false
+            do {
+                let stream = try await connected.executeCommandStream(wrapped)
+                var decoder = IncrementalUTF8Decoder()
+                var filter = BoundedOutputFilter()
+                for try await event in stream {
+                    try Task.checkCancellation()
+                    switch event {
+                    case .stdout(let buffer), .stderr(let buffer):
+                        // 分片解码+过滤：单个巨型 chunk 不整块进
+                        // 解码器/界面，单行与总量都封顶
+                        let bytes = [UInt8](buffer.readableBytesView)
+                        var offset = 0
+                        while offset < bytes.count {
+                            let end = min(offset + 65_536, bytes.count)
+                            var text = decoder.decode(bytes[offset..<end])
+                            if text.contains(timeoutMarker) {
+                                sawTimeoutMarker = true
+                                text = text.replacingOccurrences(
+                                    of: timeoutMarker, with: "")
+                            }
+                            let bounded = filter.append(text)
+                            if !bounded.isEmpty {
+                                continuation.yield(.log(bounded))
+                            }
+                            offset = end
+                        }
+                    }
+                }
+                let tail = filter.append(decoder.flush()) + filter.flush()
+                if !tail.isEmpty {
+                    continuation.yield(.log(tail))
+                }
+            } catch let failed as SSHClient.CommandFailed
+                where sawTimeoutMarker || failed.exitCode == 124 {
+                continuation.yield(.failed(
+                    "命令远端超时（\(commandTimeoutSeconds) 秒）已被终止"
+                    + "（退出码 \(failed.exitCode)）。部署可能未完成，"
+                    + "可用「查看状态」确认服务器实际状态后再重试。"))
+                if let client { try? await client.close() }
+                return
+            }
+            if deadline.fired || sawTimeoutMarker {
+                continuation.yield(.failed(
+                    "命令超时（远端 \(commandTimeoutSeconds) 秒上限），"
+                    + "已断开。服务器上的进程可能已被远端 watchdog "
+                    + "终止，也可能残留；可用「查看状态」确认后再重试。"))
+                if let client { try? await client.close() }
+                return
             }
             continuation.yield(.finished)
         } catch is CancellationError {
@@ -428,8 +569,74 @@ enum SSHService {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
+    /// 远端命令超时包装：优先 setsid 独立进程组 + watchdog
+    /// 到点 TERM 整组、10 秒后 KILL（子进程一并终止，不只
+    /// 杀 shell）；无 setsid 退 GNU timeout；两者皆无则明示
+    /// 无远端兜底、只靠本地断开。超时以退出码 124 + 随机
+    /// marker 双重标识，本地据此报超时而非普通失败。
+    /// watchdog 输出全重定向，孤儿 sleep 不占 SSH 通道。
+    static func remoteTimeoutCommand(command: String, seconds: Int,
+                                     shell: String,
+                                     timeoutMarker: String) -> String {
+        let limit = min(max(seconds, 1), 3600)
+        return """
+        ef_cmd=\(shellQuoted(command)); \
+        if command -v setsid >/dev/null 2>&1; then \
+        ef_flag=$(mktemp /tmp/edgeforge-timeout.XXXXXX) || ef_flag=""; \
+        setsid \(shell) -c "$ef_cmd" & ef_pid=$!; \
+        ( sleep \(limit); [ -n "$ef_flag" ] && echo timeout > "$ef_flag"; \
+        kill -TERM -$ef_pid 2>/dev/null; sleep 10; \
+        kill -KILL -$ef_pid 2>/dev/null ) >/dev/null 2>&1 & ef_watch=$!; \
+        wait $ef_pid; ef_rc=$?; \
+        kill $ef_watch 2>/dev/null; wait $ef_watch 2>/dev/null; \
+        if [ -n "$ef_flag" ] && [ -s "$ef_flag" ]; then \
+        rm -f "$ef_flag"; echo \(timeoutMarker) >&2; exit 124; fi; \
+        [ -n "$ef_flag" ] && rm -f "$ef_flag"; exit $ef_rc; \
+        elif command -v timeout >/dev/null 2>&1; then \
+        timeout -k 10 \(limit) \(shell) -c "$ef_cmd"; ef_rc=$?; \
+        if [ $ef_rc -eq 124 ]; then echo \(timeoutMarker) >&2; fi; \
+        exit $ef_rc; \
+        else \
+        echo '警告：服务器无 setsid/timeout，命令无远端超时兜底，仅本地到点断开，远端进程可能残留。' >&2; \
+        \(shell) -c "$ef_cmd"; fi
+        """
+    }
+
+    /// 连接截止竞速：Citadel connectTimeout 之外再加本地
+    /// 截止，握手卡死不无限等。超时后迟到的连接立即关闭，
+    /// 不留悬空会话。取消不保证能中止底层连接，故用竞速
+    /// 而非 task group（group 会等被取消子任务结束）。
+    static func connectWithDeadline(
+        _ settings: SSHClientSettings, seconds: Int
+    ) async throws -> SSHClient {
+        let box = OneShotContinuationBox<Result<SSHClient, Error>>()
+        let snapshot = settings
+        Task {
+            do {
+                let client = try await SSHClient.connect(to: snapshot)
+                if !box.resume(.success(client)) {
+                    try? await client.close()
+                }
+            } catch {
+                _ = box.resume(.failure(error))
+            }
+        }
+        Task {
+            try? await Task.sleep(
+                nanoseconds: UInt64(max(seconds, 1)) * 1_000_000_000)
+            _ = box.resume(.failure(SSHCheckFailure(
+                message: "连接超时：检查主机地址/端口、服务器是否开机、"
+                    + "防火墙是否放行 SSH 端口。")))
+        }
+        return try await withCheckedContinuation { continuation in
+            box.install { result in
+                continuation.resume(with: result)
+            }
+        }
+    }
+
     /// 把英文错误翻成大白话（自 ArgoSSH failureInfo 裁剪移植）。
-    static func friendlyMessage(for error: Error, delegate: TOFUHostKeyDelegate,
+    static func friendlyMessage(for error: Error, delegate: HostKeyValidationDelegate,
                                 authDelegate: SSHFallbackAuthDelegate?,
                                 keyProblem: String?) -> String {
         if case .mismatched(let stored, let presented) = delegate.outcome {
@@ -438,7 +645,14 @@ enum SSHService {
                 + "否则可能有人冒充服务器，不要继续。"
         }
         if error is HostKeyMismatchError {
-            return "服务器指纹与已记录的不一致，已拒绝连接。"
+            return "服务器指纹与期望公钥不一致，已拒绝连接，未发送凭据。"
+        }
+        if error is HostKeyUnconfirmedError {
+            return "服务器指纹尚未确认，已拒绝连接，未发送凭据。"
+                + "先在界面确认指纹后再执行。"
+        }
+        if let checkFailure = error as? SSHCheckFailure {
+            return checkFailure.message
         }
         if let failed = error as? SSHClient.CommandFailed {
             return "命令执行失败（退出码 \(failed.exitCode)），看上方输出找原因。"
@@ -507,11 +721,12 @@ enum SSHService {
 // ② SSH 握手探指纹（probeOnly + 不提供任何凭据的认证委托：
 //    拿到指纹即断开，首次未记录时等用户确认，绝不静默 TOFU
 //    后直接发密码；已记录不一致直接阻断）
-// ③ 认证 + 状态采集（requireStored 复核指纹后，只用已配置的
-//    优先凭据试一次：不重试、不回退第二种凭据；成功后同连接
-//    执行一条只读采集命令）。
-// 部署执行（run/execute）保留双凭据回退；首次信任由界面层
-// 先探指纹确认（RelayView.startRun），run() 不再被静默 TOFU 直达。
+// ③ 认证 + 状态采集（requireStored 同连接核对期望公钥后，
+//    只用已配置的优先凭据试一次：不重试、不回退第二种凭据；
+//    成功后同连接执行一条只读采集命令）。
+// 部署执行（run/execute）保留双凭据回退，但同样 requireStored
+// + 期望公钥必传；首次信任由界面层先探指纹确认
+// （RelayView.startRun），确认的公钥原样传给 run() 同连接核对。
 
 /// 不提供任何凭据的认证委托：探指纹连接专用。
 final class NoCredentialAuthDelegate: NIOSSHClientUserAuthenticationDelegate,
@@ -637,7 +852,7 @@ extension SSHService {
         server: ServerProfile,
         connectTimeoutSeconds: Int = 10
     ) async -> Result<HostKeyProbeOutcome, SSHCheckFailure> {
-        let delegate = TOFUHostKeyDelegate(host: server.host, port: server.port,
+        let delegate = HostKeyValidationDelegate(host: server.host, port: server.port,
                                            mode: .probeOnly)
         var settings = SSHClientSettings(
             host: server.host,
@@ -655,7 +870,8 @@ extension SSHService {
         }
         do {
             // 少数服务器允许无认证登录：连上也只看指纹，立即断开。
-            let client = try await SSHClient.connect(to: settings)
+            let client = try await connectWithDeadline(
+                settings, seconds: connectTimeoutSeconds + 5)
             try? await client.close()
         } catch {
             // 预期路径：握手完成后因不提供凭据被拒绝。下面只看
@@ -738,7 +954,7 @@ extension SSHService {
             privateKeyPassphrase: kind == .privateKey
                 ? credentials.privateKeyPassphrase : nil,
             priority: server.authPriority)
-        let delegate = TOFUHostKeyDelegate(host: server.host, port: server.port,
+        let delegate = HostKeyValidationDelegate(host: server.host, port: server.port,
                                            mode: .requireStored)
         let authDelegate = SSHFallbackAuthDelegate(
             username: server.username, credentials: single, parsedKey: parsedKey)
@@ -753,7 +969,8 @@ extension SSHService {
 
         let client: SSHClient
         do {
-            client = try await SSHClient.connect(to: settings)
+            client = try await connectWithDeadline(
+                settings, seconds: connectTimeoutSeconds + 5)
         } catch {
             switch delegate.outcome {
             case .mismatched(let stored, let presented):
@@ -790,22 +1007,51 @@ extension SSHService {
         await onAuthenticated(kindName)
 
         var outcome = AuthCollectOutcome(auth: .succeeded(kindName: kindName))
+        // 采集远端超时 30 秒 + 本地 45 秒截止断开，输出有界
+        // （单行 4K、总量 64K），失控远端不卡检测/不爆内存。
+        let collectDeadline = DeadlineFlag()
+        let collectTimer = Task {
+            try? await Task.sleep(nanoseconds: 45_000_000_000)
+            if !Task.isCancelled {
+                collectDeadline.markFired()
+                try? await client.close()
+            }
+        }
+        defer { collectTimer.cancel() }
         do {
-            let wrapped = "sh -c \(shellQuoted(ServerMetricsParser.command))"
+            let marker = "EDGEFORGE_TIMEOUT_"
+                + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            let wrapped = "sh -c \(shellQuoted(remoteTimeoutCommand(
+                command: ServerMetricsParser.command, seconds: 30,
+                shell: "sh", timeoutMarker: marker)))"
             let stream = try await client.executeCommandStream(wrapped)
             var decoder = IncrementalUTF8Decoder()
+            var filter = BoundedOutputFilter(
+                maxLineCharacters: 4_096, maxTotalCharacters: 65_536)
             var output = ""
             for try await event in stream {
                 if case .stdout(let buffer) = event {
-                    let text = decoder.decode(buffer.readableBytesView)
-                    if output.count < 65_536 { output += text }
+                    let bytes = [UInt8](buffer.readableBytesView)
+                    var offset = 0
+                    while offset < bytes.count {
+                        let end = min(offset + 65_536, bytes.count)
+                        output += filter.append(
+                            decoder.decode(bytes[offset..<end]))
+                        offset = end
+                    }
                 }
             }
-            output += decoder.flush()
-            outcome.metrics = .loaded(ServerMetricsParser.parse(output))
+            output += filter.append(decoder.flush()) + filter.flush()
+            if collectDeadline.fired {
+                outcome.metrics = .failed(
+                    "状态采集超时（30 秒上限），已断开")
+            } else {
+                outcome.metrics = .loaded(ServerMetricsParser.parse(output))
+            }
         } catch let failed as SSHClient.CommandFailed {
-            outcome.metrics = .failed(
-                "状态采集命令失败（退出码 \(failed.exitCode)）")
+            outcome.metrics = .failed(failed.exitCode == 124
+                ? "状态采集远端超时（30 秒上限）已被终止"
+                : "状态采集命令失败（退出码 \(failed.exitCode)）")
         } catch {
             let reason = friendlyMessage(
                 for: error, delegate: delegate, authDelegate: authDelegate,
@@ -830,35 +1076,55 @@ extension SSHService {
     }
 }
 
-/// 一次性 continuation 盒（TCP 探活的超时/状态/取消竞态只恢复一次）。
-private final class OneShotContinuationBox<T>: @unchecked Sendable {
+/// 一次性 continuation 盒（TCP 探活/连接截止的竞态只恢复一次）。
+final class OneShotContinuationBox<T>: @unchecked Sendable {
     private let lock = NSLock()
-    private var continuation: CheckedContinuation<T, Never>?
+    private var handler: ((T) -> Void)?
     private var resumedValue: T?
     private var hasResumed = false
 
     func install(_ continuation: CheckedContinuation<T, Never>) {
+        install { continuation.resume(returning: $0) }
+    }
+
+    func install(_ handler: @escaping (T) -> Void) {
         lock.lock()
         if hasResumed, let resumedValue {
             lock.unlock()
-            continuation.resume(returning: resumedValue)
+            handler(resumedValue)
             return
         }
-        self.continuation = continuation
+        self.handler = handler
         lock.unlock()
     }
 
-    func resume(_ value: T) {
+    /// 返回是否本次恢复生效（竞速输家据此清理迟到资源）。
+    @discardableResult
+    func resume(_ value: T) -> Bool {
         lock.lock()
         guard !hasResumed else {
             lock.unlock()
-            return
+            return false
         }
         hasResumed = true
         resumedValue = value
-        let continuation = self.continuation
-        self.continuation = nil
+        let handler = self.handler
+        self.handler = nil
         lock.unlock()
-        continuation?.resume(returning: value)
+        handler?(value)
+        return true
+    }
+}
+
+/// 本地截止标记（计时任务到点置位，执行流据此报超时）。
+final class DeadlineFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _fired = false
+    var fired: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return _fired
+    }
+    func markFired() {
+        lock.lock(); _fired = true; lock.unlock()
     }
 }
