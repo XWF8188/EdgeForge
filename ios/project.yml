@@ -45,7 +45,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.weibreeze.edgeforge
         PRODUCT_NAME: EdgeForge
-        MARKETING_VERSION: "0.1.9"
+        MARKETING_VERSION: "0.1.10"
         CURRENT_PROJECT_VERSION: "4"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"

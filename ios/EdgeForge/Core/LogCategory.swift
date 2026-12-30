@@ -17,7 +17,7 @@ enum LogCategory: String, CaseIterable, Equatable {
         }
     }
 
-    /// 历史页折叠状态的 AppStorage 键（默认展开=常开，用户折叠后持久化）。
+    /// 设置页历史日志三类折叠状态的 AppStorage 键（默认展开=常开，用户折叠后持久化）。
     var expandedStorageKey: String {
         "history.expanded.\(rawValue)"
     }

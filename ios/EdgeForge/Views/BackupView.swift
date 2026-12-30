@@ -29,7 +29,7 @@ struct PassphraseField: View {
     }
 }
 
-/// 备份与恢复入口（历史页）：导出加密备份（口令）、从备份恢复。
+/// 备份与恢复入口（设置页折叠组内）：导出加密备份（口令）、从备份恢复。
 /// 恢复选文件用 UIKit UIDocumentPicker（不用 SwiftUI
 /// fileImporter，ArgoSSH 真机踩过点不了文件的坑）。
 /// 覆盖恢复前二次确认写清后果；口令错误明确报错不覆盖。
@@ -45,7 +45,7 @@ struct BackupSectionView: View {
     @State private var alertMessage: String?
 
     var body: some View {
-        Section("备份与恢复") {
+        Group {
             Button {
                 showExport = true
             } label: {

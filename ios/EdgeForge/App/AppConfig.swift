@@ -6,13 +6,18 @@ import SwiftUI
 /// 不要在各处写死 App 名。报告与界面文案统一用 EdgeForge；
 /// 唯服务器上已部署的 relay 短码命令名保留原样（见 RelayCommand）。
 /// 桌面名不带版本号（project.yml CFBundleDisplayName 只写 EdgeForge），
-/// 版本在 App 内历史页版本行可见，引用本文件 version。
+/// 版本在 App 内设置页底部版本行可见，引用本文件 version。
 enum AppConfig {
     static let displayName = "EdgeForge"
-    static let version = "0.1.9"
+    static let version = "0.1.10"
 
-    /// 外观模式的 @AppStorage 键（RootTabView 应用、HistoryView 设置共用）。
+    /// 外观模式的 @AppStorage 键（RootTabView 应用、SettingsView 设置共用）。
     static let appearanceStorageKey = "app.appearance"
+
+    /// 设置页各组折叠状态的 @AppStorage 键（默认展开，用户折叠后持久化）。
+    static let backupExpandedStorageKey = "settings.expanded.backup"
+    static let cacheExpandedStorageKey = "settings.expanded.cache"
+    static let historyExpandedStorageKey = "settings.expanded.history"
 }
 
 /// 外观三模式：日间 / 夜间 / 跟随系统（默认跟随系统）。

@@ -378,7 +378,7 @@
     </div>
   </div>
   <nav class="entry-grid" aria-label="主要入口">
-    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.9</strong><span>iOS App（最低 iOS 26），CF 优选、五家机房测速、中转部署都在手机里。</span></a>
+    <a class="entry-card" href="#edgeforge"><span class="entry-no">01 · APP 下载</span><strong>EdgeForge 0.1.10</strong><span>iOS App（最低 iOS 26），CF 优选、五家机房测速、中转部署都在手机里。</span></a>
     <a class="entry-card" href="#module-cf"><span class="entry-no">02 · CF 优选</span><strong>CF 多地区优选</strong><span>生成本地命令扫 CF 官方 IP 段，按地区分组、一行一个 IP:端口排名，含手机版。</span></a>
     <a class="entry-card" href="#module-speed"><span class="entry-no">03 · 机房测速</span><strong>五家机房测速</strong><span>DMIT 优化口径，RackNerd/Vultr/Hetzner 普通 BGP，BandwagonHost 第三方目录一致记载、无官方归属依据，结果是该第三方 IP 的延迟、不代表官方机房延迟；各组生成测速命令。</span></a>
   </nav>
@@ -389,7 +389,7 @@
 <section id="edgeforge" class="module-box">
   <div class="module-head">
     <h2>一 · iOS App 下载 · EdgeForge</h2>
-    <span class="badge">v0.1.9 · 最低 iOS 26</span>
+    <span class="badge">v0.1.10 · 最低 iOS 26</span>
   </div>
   <p class="lead">原生 iOS App，主屏幕显示名就是「EdgeForge」。把测速和部署都搬进手机，不用再开电脑 / a-Shell。测速前同样要关代理 / VPN。</p>
   <div class="card">
@@ -405,15 +405,16 @@
           <li><strong>服务器连通性检测</strong>：保存服务器后自动检测，也可手动刷新；是保存/刷新时的一次检测，不是实时监控、不会后台持续监测。</li>
           <li><strong>服务器基本状态</strong>：查看系统发行版 / 内核 / 架构 / 主机名 / 运行时间与 CPU / 内存 / 硬盘基本状态。</li>
           <li><strong>部署终端风界面</strong>：部署过程以终端风格界面呈现输出。</li>
-          <li><strong>日志三分类</strong>：历史页按优选 IP / 机房测速 / 中转部署三类分组，每类默认展开、可折叠，展开状态记住。</li>
+          <li><strong>设置页</strong>：外观（常展）/ 备份与恢复（折叠）/ 清理缓存（折叠，显示大小、二次确认，不含历史日志/服务器配置/SSH 凭据）/ 历史日志（折叠，内含优选 IP / 机房测速 / 中转部署三类），展开状态记住。</li>
           <li><strong>安全操作二次确认</strong>：部署、卸载、删除服务器、忘记指纹、首次信任指纹等安全操作均先弹确认框（部署 / 卸载确认框写清服务器、监听端口与目标），确认才执行。</li>
+          <li>v0.1.10：历史日志页改名设置（底部标签设置、齿轮图标），顺序外观（常展）/备份与恢复（折叠）/清理缓存（折叠，显示大小、二次确认，不含历史日志/服务器配置/SSH 凭据）/历史日志（折叠，内含三类）；尚未真机验证。</li>
           <li>v0.1.9：relay.sh 补齐上一代命名兼容（旧路径/命令/服务卸载一并清理）、机房胶囊标题与运营商标签同字体大小颜色、BandwagonHost 去中文名；尚未真机验证。</li>
           <li>v0.1.8：部署/查看状态/卸载成功才生成历史日志（不成功不生成、终端实时显示保留）、版本号移历史页最底部置中、机房测速胶囊标题加粗、五家展开描述精简；尚未真机验证。</li>
           <li>v0.1.7 修复日志选择性复制（历史日志/终端/服务器信息长按选段复制，尚未真机验证）；上述 v0.1.6 新功能与 relay 沙箱均尚未真机验证。中转/反代详细教程：<a href="https://github.com/XWF8188/EdgeForge/blob/main/docs/relay-tutorial.md">docs/relay-tutorial.md</a>。</li>
           <li><strong>三模式外观</strong>：日间 / 夜间 / 跟随系统，与本站一致。</li>
         </ul>
         <div class="actions">
-          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.9">下载 EdgeForge 0.1.9（未签名 IPA，需自行签名安装）</a>
+          <a class="btn" href="https://github.com/XWF8188/EdgeForge/releases/tag/edgeforge-v0.1.10">下载 EdgeForge 0.1.10（未签名 IPA，需自行签名安装）</a>
           <a class="btn" href="https://github.com/XWF8188/EdgeForge">GitHub 仓库</a>
         </div>
       </div>
