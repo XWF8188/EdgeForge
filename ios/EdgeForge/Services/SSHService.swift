@@ -778,7 +778,7 @@ extension SSHService {
         let box = OneShotContinuationBox<TCPCheckResult>()
         let start = DispatchTime.now()
         return await withTaskCancellationHandler {
-            await withCheckedThrowingContinuation { continuation in
+            await withCheckedContinuation { continuation in
                 box.install(continuation)
                 let queue = DispatchQueue.global(qos: .utility)
                 let timeoutWork = DispatchWorkItem {
