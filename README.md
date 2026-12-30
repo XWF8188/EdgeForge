@@ -128,9 +128,9 @@ curl.exe -fsSL https://edge.weibreeze.com/cf-best.py -o cf-best.py; if ($LASTEXI
 
 ```sh
 # 反代示例
-t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=reverse EF_LISTEN=443 EF_TARGET=104.16.0.1 EF_TARGET_PORT=443 sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
+t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=reverse EF_LISTEN=443 EF_TARGET=104.16.0.1 EF_TARGET_PORT=443 sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
 # 中转示例
-t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=relay EF_LISTEN=20000 EF_TARGET=203.0.113.10 EF_TARGET_PORT=443 EF_PROTOCOL=both sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
+t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=relay EF_LISTEN=20000 EF_TARGET=203.0.113.10 EF_TARGET_PORT=443 EF_PROTOCOL=both sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
 ```
 
 `EF_LISTEN` 监听端口，`EF_TARGET` / `EF_TARGET_PORT` 目标地址和端口，
@@ -152,7 +152,7 @@ realm v2.6.2 双架构 sha256 校验、参数白名单、下载超时、启动�
 - https://cdn.statically.io/gh/XWF8188/EdgeForge/main/scripts/cf-best.py
 
 relay.sh 备选镜像钉固定 tag v0.1.11（不跟 main 浮动），
-下载后须验 sha256 `0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b`，匹配才运行：
+下载后须验 sha256 `3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615`，匹配才运行：
 
 - https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh
 - https://raw.githubusercontent.com/XWF8188/EdgeForge/v0.1.11/scripts/relay.sh

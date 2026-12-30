@@ -176,13 +176,13 @@ relay.sh 并验 sha256，校验通过才运行，不匹配或无 sha256 工具�
 
 ```sh
 # 中转示例：监听 20000，转发到节点 203.0.113.10:443，TCP+UDP
-t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=relay EF_LISTEN=20000 EF_TARGET=203.0.113.10 EF_TARGET_PORT=443 EF_PROTOCOL=both sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
+t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=relay EF_LISTEN=20000 EF_TARGET=203.0.113.10 EF_TARGET_PORT=443 EF_PROTOCOL=both sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
 
 # 反代示例：监听 443，转发到 CF 优选 IP 104.16.0.1:443（固定 TCP）
-t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=reverse EF_LISTEN=443 EF_TARGET=104.16.0.1 EF_TARGET_PORT=443 sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
+t=$(mktemp); if curl -fsSL https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh -o "$t"; then a=$(sha256sum "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(shasum -a 256 "$t" 2>/dev/null | awk '{print $1}'); [ -n "$a" ] || a=$(openssl dgst -sha256 "$t" 2>/dev/null | awk '{print $NF}'); if [ "$a" = '3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615' ]; then echo 'sha256 校验通过，开始运行 relay.sh。'; env EF_MODE=reverse EF_LISTEN=443 EF_TARGET=104.16.0.1 EF_TARGET_PORT=443 sh "$t"; r=$?; else echo "错误：relay.sh sha256 校验失败或无校验工具，未运行（期望 3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615，实际 $a）。换备选地址重试。" >&2; r=1; fi; else echo '错误：relay.sh 下载失败，未运行。换备选地址重试。' >&2; r=1; fi; rm -f "$t"; (exit $r)
 ```
 
-下载地址（relay.sh 0.3.2，sha256 `0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b`）：
+下载地址（relay.sh 0.3.2，sha256 `3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615`）：
 
 - https://edge.weibreeze.com/relay.sh
 - https://cdn.jsdelivr.net/gh/XWF8188/EdgeForge@v0.1.11/scripts/relay.sh
@@ -266,7 +266,7 @@ IPv6 优选（App 开关默认关、脚本 `--ipv6`）测出的 [地址]:端口 
 
 ### 9.1 下载与校验
 
-- relay.sh 本身：App/生成器/手工命令下载固定 tag（v0.1.11）版并验 sha256 `0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b`，校验通过才运行；不匹配或找不到 sha256 工具（sha256sum/shasum/openssl）时**拒绝运行**，换备选地址重试。主地址 edge.weibreeze.com 内容随仓库浮动，同样靠哈希把关。
+- relay.sh 本身：App/生成器/手工命令下载固定 tag（v0.1.11）版并验 sha256 `3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615`，校验通过才运行；不匹配或找不到 sha256 工具（sha256sum/shasum/openssl）时**拒绝运行**，换备选地址重试。主地址 edge.weibreeze.com 内容随仓库浮动，同样靠哈希把关。
 - realm 从 GitHub 官方仓库 zhboner/realm 的 release 下载，默认固定 **v2.6.2**，amd64 / arm64 双架构 **sha256 写死校验**（2026-12-29 实际下载官方资产计算，属 TOFU：信任首次下载的哈希）。校验不匹配或找不到 sha256 工具时**拒绝安装**。
 - `REALM_VERSION=latest` 或其它版本无固定校验和，脚本会明示警告；非必要不要用 latest。
 - 下载带超时与有限重试（curl 连接 15 秒/总 180 秒/重试 2 次；wget 超时 30 秒/试 2 次），不会无限卡死。

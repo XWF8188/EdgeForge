@@ -185,13 +185,9 @@ set_paths() {
     init_file="/etc/init.d/$svc_name"
     log_file="/var/log/$svc_name.log"
     legacy_svc_name="edgeIP-forge-$1"
-    legacy_conf_toml="$LEGACY_CONF_DIR/$1.toml"
-    legacy_conf_env="$LEGACY_CONF_DIR/$1.env"
     legacy_unit_file="/etc/systemd/system/$legacy_svc_name.service"
     legacy_init_file="/etc/init.d/$legacy_svc_name"
     old_svc_name="edge-forge-$1"
-    old_conf_toml="$OLD_CONF_DIR/$1.toml"
-    old_conf_env="$OLD_CONF_DIR/$1.env"
     old_unit_file="/etc/systemd/system/$old_svc_name.service"
     old_init_file="/etc/init.d/$old_svc_name"
 }
@@ -382,7 +378,7 @@ verify_uninstalled() {
   残留文件/启用链接：$_vu_f"
             fi
         done
-        for _vu_link in /etc/runlevels/*/$_vu_svc; do
+        for _vu_link in /etc/runlevels/*/"$_vu_svc"; do
             if [ -e "$_vu_link" ] || [ -L "$_vu_link" ]; then
                 _vu_problems="$_vu_problems
   OpenRC 启用链接残留：$_vu_link"
@@ -403,7 +399,7 @@ verify_uninstalled() {
         fi
         if command -v rc-update >/dev/null 2>&1; then
             if rc-update show 2>/dev/null \
-                | grep -q "^[[:space:]]*$_vu_svc[[:space:]]"; then
+                | grep -q "^[[:space:]]*${_vu_svc}[[:space:]]"; then
                 _vu_problems="$_vu_problems
   服务仍启用：$_vu_svc（rc-update show 仍有记录）"
             fi
@@ -416,6 +412,7 @@ verify_uninstalled() {
   进程仍在运行：pid $(echo "$_vu_pids" | tr '\n' ' ')"
         fi
     elif command -v ps >/dev/null 2>&1; then
+        # shellcheck disable=SC2009 # 无 pgrep 时的兜底
         if ps aux 2>/dev/null \
             | grep -E '/usr/local/bin/(edgeforge-relay|edgeforge-reverse|edgeIP-forge-relay|edge-forge-relay)' \
             | grep -v grep >/dev/null 2>&1; then
@@ -825,7 +822,7 @@ verify_uninstalled() {
   残留文件/启用链接：$_vu_f"
             fi
         done
-        for _vu_link in /etc/runlevels/*/$_vu_svc; do
+        for _vu_link in /etc/runlevels/*/"$_vu_svc"; do
             if [ -e "$_vu_link" ] || [ -L "$_vu_link" ]; then
                 _vu_problems="$_vu_problems
   OpenRC 启用链接残留：$_vu_link"
@@ -846,7 +843,7 @@ verify_uninstalled() {
         fi
         if command -v rc-update >/dev/null 2>&1; then
             if rc-update show 2>/dev/null \
-                | grep -q "^[[:space:]]*$_vu_svc[[:space:]]"; then
+                | grep -q "^[[:space:]]*${_vu_svc}[[:space:]]"; then
                 _vu_problems="$_vu_problems
   服务仍启用：$_vu_svc（rc-update show 仍有记录）"
             fi
@@ -859,6 +856,7 @@ verify_uninstalled() {
   进程仍在运行：pid $(echo "$_vu_pids" | tr '\n' ' ')"
         fi
     elif command -v ps >/dev/null 2>&1; then
+        # shellcheck disable=SC2009 # 无 pgrep 时的兜底
         if ps aux 2>/dev/null \
             | grep -E '/usr/local/bin/(edgeforge-relay|edgeforge-reverse|edgeIP-forge-relay|edge-forge-relay)' \
             | grep -v grep >/dev/null 2>&1; then

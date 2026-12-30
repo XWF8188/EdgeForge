@@ -59,7 +59,7 @@ enum RelayCommand {
 
     /// 固定 relay.sh 的 sha256（与 docs/relay.sh 副本一致）。
     static let scriptSHA256 =
-        "0d64c15bb87479fde8c3e7e093f5071c821e43560223300dd4aa258641132f2b"
+        "3b36f800be0364086d5e2dc5ba435bf9dbe2ec1e60f109fe34e654020f1a7615"
 
     /// relay.sh 下载地址：主地址 + 钉 tag 的备选镜像，
     /// 每个地址下载后都先验 sha256、通过才运行。
